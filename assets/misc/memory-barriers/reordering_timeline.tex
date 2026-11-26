@@ -1,0 +1,59 @@
+% Timeline of the writer and reader with reordered stores
+%
+% Example for the blog post "Memory Barriers in PostgreSQL"
+%
+% Build:
+%   pdflatex reordering_timeline.tex
+%   pdftocairo -svg reordering_timeline.pdf ../../img/memory-barriers/reordering_timeline.svg
+
+\documentclass[tikz, border=0pt]{standalone}
+
+\usepackage[T1]{fontenc}
+\usepackage[sc]{mathpazo}
+\usetikzlibrary{shadows, backgrounds, arrows.meta}
+
+\begin{document}
+\begin{tikzpicture}[
+    event/.style={rectangle, draw, drop shadow, fill=gray!10, text width=7.4cm,
+                 minimum height=1.0cm, align=left, inner xsep=2.5mm, font=\small},
+    failed/.style={event, fill=gray!35},
+    code/.style={font=\ttfamily\small},
+    note/.style={font=\small\itshape},
+    header/.style={font=\bfseries\small},
+    x=1cm, y=-1cm,
+    show background rectangle,
+    background rectangle/.style={fill=white},
+    inner frame sep=4mm
+]
+
+% Column headers
+\node[header] at (0, -0.4) {CPU 1 (writer)};
+\node[header] at (8.6, -0.4) {CPU 2 (reader)};
+\node[note, align=center] at (4.3, -1.3) {Initially: \textup{\texttt{tuples = 0}} and \textup{\texttt{done = false}}};
+
+% Steps in the order in which they become visible in memory
+\node[event] (s1) at (0, 0.6) {%
+    \texttt{shared->done = true;}\\
+    \textit{Stored first (reordered by the compiler)}};
+
+\node[event] (s2) at (8.6, 1.9) {%
+    \texttt{while (!shared->done)}\\
+    \textit{Reads \textup{\texttt{done = true}}, the loop ends}};
+
+\node[failed] (s3) at (8.6, 3.2) {%
+    \texttt{Assert(shared->tuples != 0);}\\
+    \textit{Reads \textup{\texttt{tuples = 0}}, the assertion fails}};
+
+\node[event] (s4) at (0, 4.5) {%
+    \texttt{shared->tuples = pages * tuples\_per\_page;}\\
+    \textit{Stored second, too late for the reader}};
+
+% The reader observes the store of done
+\draw[-{Stealth[length=2.5mm]}, dashed] (s1.east) -- (s2.west);
+
+% Time axis
+\draw[-{Stealth[length=3mm]}, thick] (-4.6, 0.1) -- (-4.6, 5.1)
+    node[midway, left, header, rotate=90, anchor=south] {Time};
+
+\end{tikzpicture}
+\end{document}

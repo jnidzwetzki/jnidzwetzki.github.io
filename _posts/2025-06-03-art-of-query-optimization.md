@@ -4,6 +4,7 @@ title: >
     The Art of SQL Query Optimization
 tags: [PostgreSQL, Query Optimization, Research]
 feature-img: "assets/img/plan_explorer_query2.svg"
+thumbnail: "assets/img/plan_explorer_thumbnail.png"
 author: jan
 excerpt_separator: <!--more-->
 ---

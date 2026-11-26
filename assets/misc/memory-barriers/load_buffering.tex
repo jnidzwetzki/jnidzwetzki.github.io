@@ -1,0 +1,82 @@
+% Load buffering litmus test: both stores overtake the earlier loads
+%
+% Example for the blog post "Memory Barriers in PostgreSQL"
+%
+% Initially x = 0 and y = 0. CPU 1 executes "r1 = x; y = 1;" and CPU 2
+% executes "r2 = y; x = 1;". Both loads miss the cache and wait for their
+% cache lines. Meanwhile, both stores are written directly into exclusive
+% cache lines. When the loads finally get their cache lines, they already
+% contain the new values, so r1 = 1 and r2 = 1 (possible on ARM, not on x86).
+%
+% Build:
+%   pdflatex load_buffering.tex
+%   pdftocairo -svg load_buffering.pdf ../../img/memory-barriers/load_buffering.svg
+
+\documentclass[tikz, border=0pt]{standalone}
+
+\usepackage[T1]{fontenc}
+\usepackage[sc]{mathpazo}
+\usetikzlibrary{shadows, backgrounds, arrows.meta}
+
+\begin{document}
+\begin{tikzpicture}[
+    event/.style={rectangle, draw, drop shadow, fill=gray!10, text width=5.4cm,
+                 minimum height=1.0cm, align=left, inner xsep=2.5mm, font=\small},
+    result/.style={event, fill=gray!35},
+    note/.style={font=\small\itshape},
+    label/.style={font=\footnotesize\itshape},
+    header/.style={font=\bfseries\small},
+    x=1cm, y=-1cm,
+    show background rectangle,
+    background rectangle/.style={fill=white},
+    inner frame sep=4mm
+]
+
+% Column headers
+\node[header] at (0, -1.5) {CPU 1: \textup{\texttt{r1 = x; y = 1;}}};
+\node[header] at (8.0, -1.5) {CPU 2: \textup{\texttt{r2 = y; x = 1;}}};
+\node[note] at (4.0, -0.8) {Initially: \textup{\texttt{x = 0}} and \textup{\texttt{y = 0}}};
+
+% Step 1: both loads miss the cache
+\node[event] (l1) at (0, 0.3) {%
+    Load \texttt{x}: cache miss\\
+    \textit{Requests the cache line of \textup{\texttt{x}} and waits}};
+\node[event] (l2) at (8.0, 0.3) {%
+    Load \texttt{y}: cache miss\\
+    \textit{Requests the cache line of \textup{\texttt{y}} and waits}};
+
+% Step 2: both stores are written directly
+\node[event] (s1) at (0, 1.9) {%
+    Store \texttt{y = 1}\\
+    \textit{Exclusive cache line, written directly}};
+\node[event] (s2) at (8.0, 1.9) {%
+    Store \texttt{x = 1}\\
+    \textit{Exclusive cache line, written directly}};
+
+% Step 3: the loads get their cache lines, which contain the new values
+\node[result] (r1) at (0, 3.9) {%
+    Cache line of \texttt{x} arrives with \texttt{x = 1}\\
+    \textit{Load completes:} \texttt{r1 = 1}};
+\node[result] (r2) at (8.0, 3.9) {%
+    Cache line of \texttt{y} arrives with \texttt{y = 1}\\
+    \textit{Load completes:} \texttt{r2 = 1}};
+
+% The stores are transferred with the cache lines to the other CPU
+\draw[-{Stealth[length=2.5mm]}, dashed] (s1.east) -- (r2.west);
+\draw[-{Stealth[length=2.5mm]}, dashed] (s2.west) -- (r1.east);
+
+% The loads are still waiting while the stores are executed
+\draw[thick, gray] (-3.3, -0.1) -- (-3.3, 4.3)
+    node[midway, left, label, rotate=90, anchor=south, black] {Load of \textup{\texttt{x}} in progress};
+\draw[thick, gray] (11.3, -0.1) -- (11.3, 4.3)
+    node[midway, right, label, rotate=-90, anchor=south, black] {Load of \textup{\texttt{y}} in progress};
+
+% Result
+\node[note] at (4.0, 5.1) {Result: \textup{\texttt{r1 = 1}} and \textup{\texttt{r2 = 1}}, both stores became visible before the loads completed};
+
+% Time axis
+\draw[-{Stealth[length=3mm]}, thick] (-4.3, -0.1) -- (-4.3, 4.5)
+    node[midway, left, header, rotate=90, anchor=south] {Time};
+
+\end{tikzpicture}
+\end{document}

@@ -1,0 +1,81 @@
+% Store buffering litmus test: both loads overtake the earlier stores
+%
+% Example for the blog post "Memory Barriers in PostgreSQL"
+%
+% Initially x = 0 and y = 0. CPU 1 executes "x = 1; r1 = y;" and CPU 2
+% executes "y = 1; r2 = x;". Both stores are still in the store buffers
+% when the loads are served from the caches, so r1 = 0 and r2 = 0.
+%
+% Build:
+%   pdflatex store_buffering.tex
+%   pdftocairo -svg store_buffering.pdf ../../img/memory-barriers/store_buffering.svg
+
+\documentclass[tikz, border=0pt]{standalone}
+
+\usepackage[T1]{fontenc}
+\usepackage[sc]{mathpazo}
+\usetikzlibrary{shadows, backgrounds, arrows.meta}
+
+\begin{document}
+\begin{tikzpicture}[
+    unit/.style={rectangle, draw, drop shadow, fill=gray!10, minimum width=3.4cm,
+                 minimum height=0.75cm, font=\small, align=center},
+    queue/.style={rectangle, draw, drop shadow, fill=gray!30, minimum width=2.6cm,
+                  minimum height=0.65cm, font=\small, align=center},
+    arrow/.style={-{Stealth[length=2.2mm]}},
+    biarrow/.style={{Stealth[length=2.2mm]}-{Stealth[length=2.2mm]}},
+    label/.style={font=\footnotesize\itshape},
+    note/.style={font=\footnotesize\itshape, align=left, text width=3.4cm,
+                execute at begin node={\hyphenpenalty=10000}},
+    x=1cm, y=-1cm,
+    show background rectangle,
+    background rectangle/.style={fill=white},
+    inner frame sep=4mm
+]
+
+% Interconnect and main memory
+\node[unit, minimum width=12.4cm, minimum height=0.6cm] (bus) at (4.25, 5.6) {Interconnect};
+\node[unit] (mem) at (4.25, 7.2) {Main memory};
+\draw[biarrow] (bus.south -| mem.north) -- (mem.north);
+
+% CPU 1: x = 1; r1 = y;
+\node[unit, font=\bfseries\small] (cpua) at (0, 0) {CPU 1};
+\node[queue] (sba) at (-0.9, 1.8) {Store buffer\\\texttt{x = 1}};
+\node[unit] (cachea) at (0, 3.6) {Cache\\\texttt{y = 0}};
+
+\draw[arrow] (cpua.south -| sba.north) -- (sba.north)
+    node[midway, left, label] {Store \textup{\texttt{x = 1}}};
+\draw[arrow, dashed] (sba.south) -- (sba.south |- cachea.north)
+    node[midway, left, label] {Later};
+\draw[arrow] ([xshift=0.9cm]cachea.north) -- ([xshift=0.9cm]cpua.south)
+    node[midway, right, label] {Load \textup{\texttt{r1 = y}} $\rightarrow$ \textup{\texttt{0}}};
+
+% CPU 2: y = 1; r2 = x; (mirrored)
+\node[unit, font=\bfseries\small] (cpub) at (8.5, 0) {CPU 2};
+\node[queue] (sbb) at (9.4, 1.8) {Store buffer\\\texttt{y = 1}};
+\node[unit] (cacheb) at (8.5, 3.6) {Cache\\\texttt{x = 0}};
+
+\draw[arrow] (cpub.south -| sbb.north) -- (sbb.north)
+    node[midway, right, label] {Store \textup{\texttt{y = 1}}};
+\draw[arrow, dashed] (sbb.south) -- (sbb.south |- cacheb.north)
+    node[midway, right, label] {Later};
+\draw[arrow] ([xshift=-0.9cm]cacheb.north) -- ([xshift=-0.9cm]cpub.south)
+    node[midway, left, label] {Load \textup{\texttt{r2 = x}} $\rightarrow$ \textup{\texttt{0}}};
+
+% Cache lines and coherency messages are exchanged over the interconnect
+\foreach \n in {a, b} {
+    \draw[biarrow] (cache\n.south) -- (cache\n.south |- bus.north);
+}
+
+% Explanations
+\node[note, anchor=east] at ([xshift=-0.3cm]sba.west) {%
+    The store waits in the store buffer and is not yet visible to CPU 2};
+\node[note, anchor=east] at ([xshift=-0.3cm]cachea.west) {%
+    The load is served from the cache and returns the old value 0};
+\node[note, anchor=west] at ([xshift=0.3cm]sbb.east) {%
+    The store waits in the store buffer and is not yet visible to CPU 1};
+\node[note, anchor=west] at ([xshift=0.3cm]cacheb.east) {%
+    The load is served from the cache and returns the old value 0};
+
+\end{tikzpicture}
+\end{document}

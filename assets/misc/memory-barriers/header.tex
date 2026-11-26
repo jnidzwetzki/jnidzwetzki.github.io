@@ -1,0 +1,97 @@
+% Header image for the blog post "Barriers, Volatile, and Atomics: How
+% PostgreSQL Orders Memory Accesses"
+%
+% Two CPU cores with store buffers, caches, and invalidate queues, connected
+% by an interconnect. The crossing arrows indicate reordered memory accesses.
+% A faint pipeline in the lower left refers to instruction scheduling. The
+% left part is kept calm for the post title.
+%
+% Build (header, 4:1):
+%   pdflatex header.tex
+%   pdftocairo -svg header.pdf ../../img/memory-barriers/header.svg
+%
+% Build (social media thumbnail, 1200x630):
+%   pdflatex -jobname=header_thumbnail "\def\thumbnail{}\input{header.tex}"
+%   pdftocairo -png -singlefile -scale-to-x 1200 -scale-to-y 630 header_thumbnail.pdf ../../img/memory-barriers/header_thumbnail
+
+\documentclass[tikz, border=0pt]{standalone}
+
+\usetikzlibrary{arrows.meta}
+
+\definecolor{bg}{HTML}{343A40}
+\definecolor{accent}{HTML}{7FB2E5}
+
+\ifdefined\thumbnail
+    % 1200x630 (1.905:1), motif centered and scaled up, no pipeline
+    \def\canvaswidth{19.05}
+    \def\canvasheight{10}
+    \tikzset{motif/.style={shift={(-21.675, 0.3)}, scale=1.6, transform shape}}
+\else
+    % 4:1 banner, motif in the right half
+    \def\canvaswidth{24}
+    \def\canvasheight{6}
+    \tikzset{motif/.style={}}
+\fi
+
+\begin{document}
+\begin{tikzpicture}[
+    line/.style={draw=white, draw opacity=0.55, line width=1.0pt},
+    unit/.style={line, fill=white, fill opacity=0.08, rectangle,
+                 minimum width=2.4cm, minimum height=0.75cm},
+    queue/.style={line, fill=white, fill opacity=0.16, rectangle,
+                  minimum width=1.9cm, minimum height=0.6cm},
+    arrow/.style={line, -{Stealth[length=2.0mm]}},
+    biarrow/.style={line, {Stealth[length=2.0mm]}-{Stealth[length=2.0mm]}},
+    reorder/.style={draw=accent, line width=1.5pt, dashed,
+                    -{Stealth[length=3.0mm]}},
+    stage/.style={draw=white, draw opacity=0.20, line width=0.8pt,
+                  fill=white, fill opacity=0.04, rectangle,
+                  minimum width=0.9cm, minimum height=0.45cm},
+]
+
+% Background
+\fill[bg] (0, 0) rectangle (\canvaswidth, \canvasheight);
+\clip (0, 0) rectangle (\canvaswidth, \canvasheight);
+
+% Faint pipeline (lower left, header only)
+\ifdefined\thumbnail\else
+    \foreach \i in {0, ..., 3} {
+        \foreach \s in {0, ..., 4} {
+            \node[stage] at ({1.2 + 1.05 * (\i + \s)}, {2.4 - 0.6 * \i}) {};
+        }
+    }
+\fi
+
+% Two CPU cores, caches, and the interconnect (right)
+\begin{scope}[motif]
+    % Interconnect
+    \node[unit, minimum width=8.2cm, minimum height=0.45cm] (bus) at (19.5, 0.75) {};
+
+    \foreach \x/\n in {17.4/a, 22.0/b} {
+        \node[unit] (cpu\n) at (\x, 5.0) {};
+        \node[queue] (sb\n) at (\x - 0.65, 3.95) {};
+        \node[unit] (cache\n) at (\x, 2.85) {};
+        \node[queue] (iq\n) at (\x + 0.65, 1.85) {};
+
+        % Stores go through the store buffer into the cache
+        \draw[arrow] (cpu\n.south -| sb\n.north) -- (sb\n.north);
+        \draw[arrow] (sb\n.south) -- (sb\n.south |- cache\n.north);
+
+        % Loads are served from the cache
+        \draw[arrow] (iq\n.north |- cache\n.north) -- (iq\n.north |- cpu\n.south);
+
+        % Invalidations are queued before they are applied
+        \draw[arrow] (iq\n.north) -- (iq\n.north |- cache\n.south);
+        \draw[arrow] (iq\n.south |- bus.north) -- (iq\n.south);
+
+        % Cache lines are transferred over the interconnect
+        \draw[biarrow] (sb\n.south |- cache\n.south) -- (sb\n.south |- bus.north);
+    }
+
+    % Reordered memory accesses become visible to the other core
+    \draw[reorder] (sba.east) .. controls (19.0, 3.9) and (19.6, 3.0) .. (cacheb.west);
+    \draw[reorder] (sbb.west) .. controls (19.8, 4.4) and (19.2, 3.2) .. (cachea.east);
+\end{scope}
+
+\end{tikzpicture}
+\end{document}

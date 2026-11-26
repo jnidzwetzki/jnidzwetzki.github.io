@@ -6,6 +6,7 @@ tags: [PostgreSQL, Performance]
 author: jan
 excerpt_separator: <!--more-->
 feature-img: "assets/img/flamegraph2.png"
+thumbnail: "assets/img/flamegraph_thumbnail.png"
 ---
 
 A flame graph is a graphical representation that helps to quickly understand where a program spends most of its processing time. These graphs are based on sampled information collected by a profiler while the observed software is running. At regular intervals, the profiler captures and stores the current call stack. A flame graph is then generated from this data to provide a visual representation of the functions in which the software spends most of its processing time. This is useful for understanding the characteristics of a program and for improving its performance.

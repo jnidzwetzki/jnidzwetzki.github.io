@@ -5,6 +5,7 @@ title: >
 tags: [PostgreSQL, Performance, eBPF, Profiling]
 author: jan
 feature-img: "assets/img/portfolio/pg_plan_header.svg"
+thumbnail: "assets/img/portfolio/pg_plan_thumbnail.png"
 excerpt_separator: <!--more-->
 ---
 

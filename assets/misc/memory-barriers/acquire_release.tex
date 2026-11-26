@@ -1,0 +1,65 @@
+% Acquire and release semantics of a spinlock
+%
+% Example for the blog post "Memory Barriers in PostgreSQL"
+%
+% Memory accesses cannot leave the critical section: accesses inside the
+% critical section cannot be moved before the acquire or after the release.
+% Accesses outside the critical section can be moved into it.
+%
+% Build:
+%   pdflatex acquire_release.tex
+%   pdftocairo -svg acquire_release.pdf ../../img/memory-barriers/acquire_release.svg
+
+\documentclass[tikz, border=0pt]{standalone}
+
+\usepackage[T1]{fontenc}
+\usepackage[sc]{mathpazo}
+\usetikzlibrary{shadows, backgrounds, arrows.meta}
+
+\begin{document}
+\begin{tikzpicture}[
+    access/.style={rectangle, draw, drop shadow, fill=gray!10, minimum width=3.6cm,
+                   minimum height=0.75cm, align=center, font=\small},
+    lock/.style={rectangle, draw, drop shadow, fill=gray!35, minimum width=7.0cm,
+                 minimum height=0.7cm, align=center, font=\small},
+    allowed/.style={-{Stealth[length=2.5mm]}, thick},
+    forbidden/.style={-{Stealth[length=2.5mm]}, thick, dashed},
+    cross/.style={circle, fill=white, inner sep=0.5pt, font=\Large\bfseries},
+    note/.style={font=\footnotesize\itshape, align=left, text width=3.0cm, execute at begin node={\hyphenpenalty=10000}},
+    x=1cm, y=-1cm,
+    show background rectangle,
+    background rectangle/.style={fill=white},
+    inner frame sep=4mm
+]
+
+% Memory access before the critical section
+\node[access] (before) at (0, 0) {\texttt{a = 1;}};
+
+% Critical section
+\fill[gray!12] (-3.5, 1.85) rectangle (3.5, 5.05);
+\node[lock] (acq) at (0, 1.5) {\texttt{SpinLockAcquire()} \textit{(acquire)}};
+\node[access] (cs1) at (0, 2.9) {\texttt{shared->tuples = ...;}};
+\node[access] (cs2) at (0, 4.1) {\texttt{shared->done = true;}};
+\node[font=\footnotesize\itshape, anchor=west] at (-3.4, 3.5) {Critical section};
+\node[lock] (rel) at (0, 5.4) {\texttt{SpinLockRelease()} \textit{(release)}};
+
+% Memory access after the critical section
+\node[access] (after) at (0, 6.9) {\texttt{r = b;}};
+
+% Allowed: accesses outside can be moved into the critical section.
+% The arrows end in the gap where the access would be placed.
+\draw[allowed] (before.east) -| (3.0, 2.25) -- (1.9, 2.25);
+\draw[allowed] (after.east) -| (3.0, 4.75) -- (1.9, 4.75);
+\node[note, anchor=west] at (3.9, 1.5) {Allowed: an earlier access can be moved after the acquire};
+\node[note, anchor=west] at (3.9, 5.4) {Allowed: a later access can be moved before the release};
+
+% Forbidden: accesses inside cannot leave the critical section
+\draw[forbidden] (cs1.west) -| (-3.0, 0.75) -- (-1.9, 0.75);
+\node[cross] at (-3.0, 1.5) {$\times$};
+\draw[forbidden] (cs2.west) -| (-3.0, 6.15) -- (-1.9, 6.15);
+\node[cross] at (-3.0, 5.4) {$\times$};
+\node[note, anchor=east, align=right] at (-3.9, 1.5) {Forbidden: an access cannot be moved before the acquire};
+\node[note, anchor=east, align=right] at (-3.9, 5.4) {Forbidden: an access cannot be moved after the release};
+
+\end{tikzpicture}
+\end{document}

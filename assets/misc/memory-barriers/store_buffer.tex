@@ -1,0 +1,67 @@
+% CPU cores with store buffers and invalidate queues
+%
+% Example for the blog post "Memory Barriers in PostgreSQL"
+%
+% Build:
+%   pdflatex store_buffer.tex
+%   pdftocairo -svg store_buffer.pdf ../../img/memory-barriers/store_buffer.svg
+
+\documentclass[tikz, border=0pt]{standalone}
+
+\usepackage[T1]{fontenc}
+\usepackage[sc]{mathpazo}
+\usetikzlibrary{shadows, backgrounds, arrows.meta}
+
+\begin{document}
+\begin{tikzpicture}[
+    unit/.style={rectangle, draw, drop shadow, fill=gray!10, minimum width=3.4cm,
+                 minimum height=0.75cm, font=\small},
+    queue/.style={rectangle, draw, drop shadow, fill=gray!30, minimum width=2.6cm,
+                  minimum height=0.65cm, font=\small},
+    arrow/.style={-{Stealth[length=2.2mm]}},
+    biarrow/.style={{Stealth[length=2.2mm]}-{Stealth[length=2.2mm]}},
+    label/.style={font=\footnotesize\itshape},
+    x=1cm, y=-1cm,
+    show background rectangle,
+    background rectangle/.style={fill=white},
+    inner frame sep=4mm
+]
+
+% Interconnect and main memory
+\node[unit, minimum width=11.4cm, minimum height=0.6cm] (bus) at (3.75, 6.3) {Interconnect};
+\node[unit] (mem) at (3.75, 7.9) {Main memory};
+\draw[biarrow] (bus.south -| mem.north) -- (mem.north);
+
+\foreach \x/\n/\name in {0/a/CPU 1, 7.5/b/CPU 2} {
+    % Components of one CPU core
+    \node[unit, font=\bfseries\small] (cpu\n) at (\x, 0) {\name};
+    \node[queue] (sb\n) at (\x - 0.9, 1.6) {Store buffer};
+    \node[unit] (cache\n) at (\x, 3.2) {Cache};
+    \node[queue] (iq\n) at (\x + 0.9, 4.8) {Invalidate queue};
+
+    % Stores go through the store buffer into the cache
+    \draw[arrow] (cpu\n.south -| sb\n.north) -- (sb\n.north)
+        node[midway, left, label] {Store};
+    \draw[arrow] (sb\n.south) -- (sb\n.south |- cache\n.north);
+
+    % Loads are served from the cache
+    \draw[arrow] (iq\n.north |- cache\n.north) -- (iq\n.north |- cpu\n.south)
+        node[pos=0.25, right, label] {Load};
+
+    % Loads also check the own store buffer (store forwarding)
+    \draw[arrow, dashed] (sb\n.east) -- (iq\n.north |- sb\n.east)
+        node[right, label] {Forwarding};
+
+    % Invalidation messages from other cores are queued before they are applied
+    \draw[arrow] (iq\n.north) -- (iq\n.north |- cache\n.south);
+    \draw[arrow] (iq\n.south |- bus.north) -- (iq\n.south)
+        node[midway, right, label] {Invalidate};
+
+    % Cache lines are transferred over the interconnect
+    \draw[biarrow] (sb\n.south |- cache\n.south) -- (sb\n.south |- bus.north)
+        node[midway, left, label] {Cache lines};
+}
+
+
+\end{tikzpicture}
+\end{document}

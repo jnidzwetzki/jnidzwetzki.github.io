@@ -1,0 +1,53 @@
+% Atomic update: two processes increment a shared counter with
+% pg_atomic_fetch_add_u32()
+%
+% Example for the blog post "Memory Barriers in PostgreSQL"
+%
+% pg_atomic_fetch_add_u32() performs the load, the addition, and the store
+% as one indivisible operation, so both increments are counted.
+%
+% Build:
+%   pdflatex atomic_update.tex
+%   pdftocairo -svg atomic_update.pdf ../../img/memory-barriers/atomic_update.svg
+
+\documentclass[tikz, border=0pt]{standalone}
+
+\usepackage[T1]{fontenc}
+\usepackage[sc]{mathpazo}
+\usetikzlibrary{shadows, backgrounds, arrows.meta}
+
+\begin{document}
+\begin{tikzpicture}[
+    event/.style={rectangle, draw, drop shadow, fill=gray!10, text width=6.2cm,
+                 minimum height=1.6cm, align=left, inner xsep=2.5mm, font=\small},
+    note/.style={font=\small\itshape},
+    header/.style={font=\bfseries\small},
+    x=1cm, y=-1cm,
+    show background rectangle,
+    background rectangle/.style={fill=white},
+    inner frame sep=4mm
+]
+
+% Column headers
+\node[header] at (0, -1.4) {Process 1};
+\node[header] at (7.2, -1.4) {Process 2};
+\node[note] at (3.6, -0.7) {Initially: \textup{\texttt{counter = 5}}};
+
+% Each increment is one indivisible operation
+\node[event] at (0, 0.5) {%
+    \texttt{pg\_atomic\_fetch\_add\_u32(\&counter, 1)}\\
+    Load \texttt{5}, add 1, store \texttt{6}\\
+    \textit{One indivisible operation}};
+\node[event] at (7.2, 2.3) {%
+    \texttt{pg\_atomic\_fetch\_add\_u32(\&counter, 1)}\\
+    Load \texttt{6}, add 1, store \texttt{7}\\
+    \textit{Sees the result of Process 1}};
+
+\node[note] at (3.6, 3.7) {Result: \textup{\texttt{counter = 7}}, both increments are counted};
+
+% Time axis
+\draw[-{Stealth[length=3mm]}, thick] (-3.9, -0.3) -- (-3.9, 3.1)
+    node[midway, left, header, rotate=90, anchor=south] {Time};
+
+\end{tikzpicture}
+\end{document}

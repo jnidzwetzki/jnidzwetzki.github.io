@@ -1,0 +1,50 @@
+% Classic five-stage RISC pipeline
+%
+% Example for the blog post "Memory Barriers in PostgreSQL"
+%
+% Build:
+%   pdflatex pipeline.tex
+%   pdftocairo -svg pipeline.pdf ../../img/memory-barriers/pipeline.svg
+
+\documentclass[tikz, border=0pt]{standalone}
+
+\usepackage[sc]{mathpazo}
+\usetikzlibrary{shadows, backgrounds, positioning}
+
+\begin{document}
+\begin{tikzpicture}[
+    stage/.style={rectangle, draw, drop shadow, fill=gray!10, minimum width=1.4cm,
+                  minimum height=0.7cm, font=\small},
+    label/.style={font=\small, anchor=east},
+    cycle/.style={font=\small},
+    x=1.6cm, y=-1.0cm,
+    show background rectangle,
+    background rectangle/.style={fill=white},
+    inner frame sep=4mm
+]
+
+% Highlight one clock cycle, in which all four instructions are processed at the same time
+% (drawn first, so that the stages are on top of it)
+\fill[gray!25] (4.5, -0.15) rectangle (5.5, 4.5);
+
+% Clock cycles
+\node[font=\bfseries\small] at (4.5, -0.5) {Clock cycle};
+\foreach \c in {1,...,8} {
+    \node[cycle] at (\c, 0.1) {\c};
+}
+
+% Instructions, each one enters the pipeline one clock cycle after the previous one
+\foreach \i in {1,...,4} {
+    \node[label] at (0.4, \i) {Instruction \i};
+    \foreach \s [count=\n from 0] in {IF, ID, EX, MEM, WB} {
+        \node[stage] at (\i + \n, \i) {\s};
+    }
+}
+
+% Legend
+\node[font=\small, align=left, anchor=north west] at (0.4 - 1.4, 4.85) {%
+    IF = Instruction fetch, ID = Instruction decode, EX = Execute,
+    MEM = Memory access, WB = Write back};
+
+\end{tikzpicture}
+\end{document}

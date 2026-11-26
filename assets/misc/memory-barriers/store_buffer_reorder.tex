@@ -1,0 +1,87 @@
+% Store buffer reordering: a later store becomes visible before an earlier one
+%
+% Example for the blog post "Memory Barriers in PostgreSQL"
+%
+% Assumption: tuples and done are located in different cache lines, and the
+% CPU has a weak memory model (e.g., ARM).
+%
+% Build:
+%   pdflatex store_buffer_reorder.tex
+%   pdftocairo -svg store_buffer_reorder.pdf ../../img/memory-barriers/store_buffer_reorder.svg
+
+\documentclass[tikz, border=0pt]{standalone}
+
+\usepackage[T1]{fontenc}
+\usepackage[sc]{mathpazo}
+\usetikzlibrary{shadows, backgrounds, arrows.meta}
+
+\begin{document}
+\begin{tikzpicture}[
+    unit/.style={rectangle, draw, drop shadow, fill=gray!10, minimum width=3.4cm,
+                 minimum height=0.75cm, font=\small, align=center},
+    queue/.style={rectangle, draw, drop shadow, fill=gray!30, minimum width=2.6cm,
+                  minimum height=0.65cm, font=\small, align=center},
+    arrow/.style={-{Stealth[length=2.2mm]}},
+    biarrow/.style={{Stealth[length=2.2mm]}-{Stealth[length=2.2mm]}},
+    label/.style={font=\footnotesize\itshape},
+    note/.style={font=\footnotesize\itshape, align=left, text width=3.4cm,
+                execute at begin node={\hyphenpenalty=10000}},
+    x=1cm, y=-1cm,
+    show background rectangle,
+    background rectangle/.style={fill=white},
+    inner frame sep=4mm
+]
+
+% Interconnect and main memory
+\node[unit, minimum width=12.4cm, minimum height=0.6cm] (bus) at (4.25, 5.6) {Interconnect};
+\node[unit] (mem) at (4.25, 7.2) {Main memory};
+\draw[biarrow] (bus.south -| mem.north) -- (mem.north);
+
+% CPU 1 (writer)
+\node[unit, font=\bfseries\small] (cpua) at (0, 0) {CPU 1 (writer)};
+\node[queue] (sba) at (-0.9, 1.8) {Store buffer\\\texttt{tuples = 42}};
+\node[unit] (cachea) at (0, 3.6) {Cache\\\texttt{done = true}};
+
+% Store A: has to wait in the store buffer
+\draw[arrow] (cpua.south -| sba.north) -- (sba.north)
+    node[midway, left, label] {\textbf{A:} \textup{\texttt{tuples = 42}}};
+\draw[arrow, dashed] (sba.south) -- (sba.south |- cachea.north)
+    node[midway, left, label] {Later};
+
+% Store B: is written directly into the cache
+\draw[arrow] ([xshift=1.0cm]cpua.south) -- ([xshift=1.0cm]cachea.north)
+    node[pos=0.35, right, label] {\textbf{B:} \textup{\texttt{done = true}}};
+
+% CPU 2 (reader)
+\node[unit, font=\bfseries\small] (cpub) at (8.5, 0) {CPU 2 (reader)};
+\node[queue] (sbb) at (7.6, 1.8) {Store buffer\\\textit{(empty)}};
+\node[unit] (cacheb) at (8.5, 3.6) {Cache\\\texttt{tuples = 0}};
+\draw[arrow] (cpub.south -| sbb.north) -- (sbb.north)
+    node[midway, left, label] {Store};
+\draw[arrow] (sbb.south) -- (sbb.south |- cacheb.north);
+\draw[arrow] ([xshift=0.9cm]cacheb.north) -- ([xshift=0.9cm]cpub.south)
+    node[midway, right, label] {Load};
+
+% Cache lines and coherency messages are exchanged over the interconnect
+\foreach \n in {a, b} {
+    \draw[biarrow] (cache\n.south) -- (cache\n.south |- bus.north);
+}
+
+% CPU 2 receives the new value of done
+\draw[arrow, dashed] (cachea.east) -- (cacheb.west)
+    node[midway, above, label] {\textup{\texttt{done = true}}}
+    node[midway, below, label] {over the interconnect};
+
+% Explanations
+\node[note, anchor=east] at ([xshift=-0.3cm]sba.west) {%
+    The cache line of \textup{\texttt{tuples}} is shared, so the store has to
+    wait for the invalidation};
+\node[note, anchor=east] at ([xshift=-0.3cm]cachea.west) {%
+    The cache line of \textup{\texttt{done}} is exclusive, so the store is
+    written directly};
+\node[note, anchor=west] at ([xshift=0.3cm]cacheb.east) {%
+    Reads \textup{\texttt{done = true}}, but still sees
+    \textup{\texttt{tuples = 0}}};
+
+\end{tikzpicture}
+\end{document}

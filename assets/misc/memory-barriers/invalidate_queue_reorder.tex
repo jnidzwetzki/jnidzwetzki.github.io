@@ -1,0 +1,79 @@
+% Invalidate queue reordering: a later load reads older data than an earlier load
+%
+% Example for the blog post "Memory Barriers in PostgreSQL"
+%
+% The writer's stores become visible in program order. However, the reader
+% has acknowledged the invalidation of tuples but not yet applied it, so it
+% reads done = true from the new cache line and tuples = 0 from its stale
+% cache line.
+%
+% Build:
+%   pdflatex invalidate_queue_reorder.tex
+%   pdftocairo -svg invalidate_queue_reorder.pdf ../../img/memory-barriers/invalidate_queue_reorder.svg
+
+\documentclass[tikz, border=0pt]{standalone}
+
+\usepackage[T1]{fontenc}
+\usepackage[sc]{mathpazo}
+\usetikzlibrary{shadows, backgrounds, arrows.meta}
+
+\begin{document}
+\begin{tikzpicture}[
+    unit/.style={rectangle, draw, drop shadow, fill=gray!10, minimum width=3.4cm,
+                 minimum height=0.75cm, font=\small, align=center},
+    queue/.style={rectangle, draw, drop shadow, fill=gray!30, minimum width=2.6cm,
+                  minimum height=0.65cm, font=\small, align=center},
+    arrow/.style={-{Stealth[length=2.2mm]}},
+    biarrow/.style={{Stealth[length=2.2mm]}-{Stealth[length=2.2mm]}},
+    label/.style={font=\footnotesize\itshape},
+    note/.style={font=\footnotesize\itshape, align=left, text width=3.4cm,
+                execute at begin node={\hyphenpenalty=10000}},
+    x=1cm, y=-1cm,
+    show background rectangle,
+    background rectangle/.style={fill=white},
+    inner frame sep=4mm
+]
+
+% Interconnect and main memory
+\node[unit, minimum width=12.4cm, minimum height=0.6cm] (bus) at (4.25, 6.1) {Interconnect};
+\node[unit] (mem) at (4.25, 7.7) {Main memory};
+\draw[biarrow] (bus.south -| mem.north) -- (mem.north);
+
+% CPU 1 (writer): both stores become visible in program order
+\node[unit, font=\bfseries\small] (cpua) at (0, 0) {CPU 1 (writer)};
+\node[unit] (cachea) at (0, 2.4) {Cache\\\texttt{tuples = 42}\\\texttt{done = true}};
+\draw[arrow] (cpua.south) -- (cachea.north)
+    node[midway, right, label, align=left] {\textbf{1:} \textup{\texttt{tuples = 42}}\\\textbf{2:} \textup{\texttt{done = true}}};
+\draw[biarrow] (cachea.south) -- (cachea.south |- bus.north);
+
+% CPU 2 (reader)
+\node[unit, font=\bfseries\small] (cpub) at (8.5, 0) {CPU 2 (reader)};
+\node[unit] (cacheb) at (8.5, 2.4) {Cache\\\texttt{tuples = 0} \textit{(stale)}\\\texttt{done = true}};
+\node[queue] (iqb) at (9.4, 4.5) {Invalidate queue\\\textit{Invalidate} \texttt{tuples}};
+
+% The invalidation of tuples is queued and applied later
+\draw[arrow] (iqb.south |- bus.north) -- (iqb.south);
+\draw[arrow, dashed] (iqb.north) -- (iqb.north |- cacheb.south)
+    node[midway, right, label] {Later};
+
+% The new value of done arrives in the cache
+\draw[arrow] ([xshift=-0.9cm]cacheb.south |- bus.north) -- ([xshift=-0.9cm]cacheb.south)
+    node[midway, left, label] {\textup{\texttt{done = true}}};
+
+% The reader loads done first and tuples second
+\draw[arrow] ([xshift=-0.9cm]cacheb.north) -- ([xshift=-0.9cm]cpub.south)
+    node[midway, left, label] {\textbf{1:} Load \textup{\texttt{done}} $\rightarrow$ \textup{\texttt{true}}};
+\draw[arrow] ([xshift=0.9cm]cacheb.north) -- ([xshift=0.9cm]cpub.south)
+    node[midway, right, label] {\textbf{2:} Load \textup{\texttt{tuples}} $\rightarrow$ \textup{\texttt{0}}};
+
+% Explanations
+\node[note, anchor=east] at ([xshift=-0.3cm]cachea.west) {%
+    Both stores become visible in program order};
+\node[note, anchor=west] at ([xshift=0.3cm]cacheb.east) {%
+    The invalidation has not been applied yet, so the old value of
+    \textup{\texttt{tuples}} is read};
+\node[note, anchor=west] at ([xshift=0.3cm]iqb.east) {%
+    Acknowledged immediately, but applied later};
+
+\end{tikzpicture}
+\end{document}
