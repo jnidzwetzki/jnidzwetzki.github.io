@@ -193,7 +193,7 @@ To make sure a CPU can see its own stores, the CPU checks its store buffer on ev
 
 __Write reordering:__ Since the first path updates the cache line directly, it is faster than the second path, which requires invalidation and waiting for the store buffer to be flushed. So, if an instruction _A_ comes first in the program but has to go into the store buffer, and a later instruction _B_ can write directly to the cache line, the change from instruction _B_ is visible to other cores before the change from instruction _A_.
 
-This example assumes that both values are located in different cache lines; otherwise, both stores would take the same path. Furthermore, this depends heavily on the CPU architecture. This reordering does not happen on x86: there, the store buffer is processed in FIFO order, so a later store cannot overtake an earlier store that is still waiting in the store buffer. However, it can happen on CPUs with a weaker memory model, such as ARM.
+This example assumes both values are in different cache lines. If they were in the same line, both stores would follow the same path. The behavior also depends on the CPU architecture. On x86, every store goes through the store buffer, even if its cache line is already in the modified or exclusive state, so the direct path mentioned earlier does not apply. The store buffer works in FIFO order, so a later store cannot pass an earlier one that is still waiting in the buffer. However, this reordering can happen on CPUs with a weaker memory model, like ARM.
 
 > __Write memory barrier:__ Ensures that all stores before the barrier are visible to other cores before any stores after the barrier. It also includes a compiler barrier.
 
