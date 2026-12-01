@@ -20,8 +20,8 @@ position: 3
 
 # Scientific Publications
 
+* Unfair by design: eBPF-based scheduling of mixed database workloads - [PVLDB 2027, Volume 20, No. 3](https://www.vldb.org/pvldb/volumes/20/paper/Unfair%20by%20design%3A%20eBPF-based%20scheduling%20of%20mixed%20database%20workloads) / [Pre-print on arxiv.org](https://arxiv.org/abs/2605.02377) — C.-E. Bilodeau-Savaria, **J. K. Nidzwetzki**, S. Scherzinger, B. Kemme
 * Large Language Models, Agents, and the MCP in Database Development - [Datenbank-Spektrum 2026](https://rdcu.be/fl2Ez) — **J. K. Nidzwetzki**
-* Unfair by design: eBPF-based scheduling of mixed database workloads - [Pre-print on arxiv.org](https://arxiv.org/abs/2605.02377) — C.-E. Bilodeau-Savaria, **J. K. Nidzwetzki**, S. Scherzinger, B. Kemme
 * BBoxDB Streams: Scalable Processing of Multi-Dimensional Data Streams - [Distributed and Parallel Databases 2022](https://doi.org/10.1007/s10619-022-07408-8) — **J. K. Nidzwetzki**, R. H. Güting
 * Distributed Arrays: An Algebra for Generic Distributed Query Processing - [Distributed and Parallel Databases 2021](https://link.springer.com/article/10.1007/s10619-021-07325-2) — R. H. Güting, T. Behr, **J. K. Nidzwetzki**
 * BBoxDB Streams: Distributed Processing of Real-World Streams of Position Data - [EDBT 2021](https://edbt2021proceedings.github.io/docs/p170.pdf) / [Slides](/assets/downloads/bboxdb_streams_edbt2021_slides.pdf) — **J. K. Nidzwetzki**, R. H. Güting
