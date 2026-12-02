@@ -7,14 +7,14 @@ author: jan
 excerpt_separator: <!--more-->
 ---
 
-Hardware breakpoints can trigger eBPF programs when specific memory addresses are accessed, leveraging CPU hardware support for low overhead. By utilizing these hardware breakpoints, we can efficiently monitor PostgreSQL's internal variable updates, such as transaction ID generation and OID assignment. In this post, we will discuss what hardware breakpoints are, whether they have less overhead than uprobes, and how to answer questions like "How many transactions are being executed per second?" or "Which backend is consuming the most OIDs?" with bpftrace.
+Hardware breakpoints can trigger eBPF programs when specific memory addresses are accessed, leveraging CPU hardware support for low overhead. By utilizing these hardware breakpoints, we can efficiently monitor PostgreSQL's internal variable updates, such as transaction ID generation and OID assignment. In this post, we will discuss what hardware breakpoints are, whether they have less overhead than uprobes, and how to answer questions like "How many transaction IDs are assigned per second?" or "Which backend is consuming the most OIDs?" with bpftrace.
 
 <!--more-->
 
-In a previous blog post, I discussed how to use eBPF, uprobes/uretprobes, and bpftrace to monitor PostgreSQL's internal functions, such as [vacuum](/2023/08/23/using-bpftrace-to-trace-postgresql.html). uprobes and uretprobes trigger eBPF code in the Linux kernel when a function in user space is entered or exited. Even though uprobes and uretprobes have very low overhead, they still require instrumenting the function entry or exit with a software interrupt. That overhead is especially relevant for functions that are called very frequently. In contrast, hardware breakpoints use CPU hardware features to monitor specific memory addresses and trigger a real hardware interrupt when the monitored address is accessed. Therefore, they also let us catch all updates to a specific variable, even if it is updated in multiple functions, without instrumenting every function that touches it.
+In a previous blog post, I discussed how to use eBPF, uprobes/uretprobes, and bpftrace to monitor PostgreSQL's internal functions, such as [vacuum](/2023/08/23/using-bpftrace-to-trace-postgresql.html). uprobes and uretprobes trigger eBPF code in the Linux kernel when a function in user space is entered or exited. Even though uprobes and uretprobes have very low overhead, they still require instrumenting the function entry with a software interrupt and, for uretprobes, redirecting the function return. That overhead is especially relevant for functions that are called very frequently. In contrast, hardware breakpoints use CPU hardware features to monitor specific memory addresses and trigger a real hardware interrupt when the monitored address is accessed. Therefore, they also let us catch all updates to a specific variable, even if it is updated in multiple functions, without instrumenting every function that touches it.
 
 # How Uprobes Work Under the Hood?
-Uprobes and uretprobes instrument the function entry or exit by replacing the first few instructions with a software (`int3`) interrupt. When the function is called, the CPU executes the software interrupt, triggering a CPU mode switch that enables the eBPF program to run.
+Uprobes and uretprobes instrument the function entry by replacing the first instruction with a software (`int3`) interrupt. When the function is called, the CPU executes the software interrupt, triggering a CPU mode switch that enables the eBPF program to run. For uretprobes, the kernel also replaces the return address of the function with the address of a small piece of code provided by the kernel. When the function returns, it jumps to this code, which enters the kernel a second time to run the eBPF program.
 
 When the eBPF program finishes, the kernel needs to execute the instruction that was replaced with `int3`. This is [called out-of-line execution](https://github.com/torvalds/linux/blob/6d35786de28116ecf78797a62b84e6bf3c45aa5a/arch/x86/kernel/uprobes.c#L1605) and requires the kernel to run the original instruction separately, which adds additional overhead.
 
@@ -36,22 +36,16 @@ The first byte of the `bms_is_member` function is `0x55`, which corresponds to t
 
 After executing the `funccount-bpfcc` command, the first byte of the `bms_is_member` function is replaced with `0xcc`, which is the opcode for the `int3` instruction on x86_64 CPUs. This allows the kernel to execute the eBPF program when the `bms_is_member` function is called.
 
-_Note:_ Running `disassemble bms_is_member` in gdb will show the original instructions, since gdb uses the same `int3` instruction to set breakpoints and will replace the `int3` instruction with the original instruction when disassembling.
+_Note:_ gdb uses the same `int3` instruction to set breakpoints. However, gdb only hides its own breakpoints when showing the memory or disassembling a function. The `int3` instruction written by the kernel is not known to gdb and is therefore visible, as in the output above.
 
 # How Hardware Breakpoints Work?
 
-In contrast to uprobes, hardware breakpoints do not require any instruction replacement. Instead, they use CPU hardware features to monitor specific memory addresses and trigger a real hardware interrupt when the monitored address is accessed. When the CPU attempts to access that specific address (to read, write, or execute), a hardware comparator triggers, which allows for much lower overhead when monitoring frequently accessed functions or variables.
+In contrast to uprobes, hardware breakpoints do not require any instruction replacement. Instead, they use CPU hardware features to monitor specific memory addresses and trigger a real hardware interrupt when the monitored address is accessed. When the CPU attempts to access that specific address (to read, write, or execute), a hardware comparator triggers, which can reduce the overhead when monitoring frequently accessed functions or variables.
 
-On x86_64 CPUs, hardware breakpoints are usually available, but the exact number of slots depends on the CPU. A quick sanity check is to look for the `de` flag, which indicates debug extensions, with the following command:
-
-```bash
-grep -m1 flags /proc/cpuinfo | grep -o 'de' && echo "CPU supports hardware breakpoints" || echo "CPU does not support hardware breakpoints"
-```
-
-Unfortunately, there is no simple way to check how many hardware breakpoints are available, but x86_64 CPUs typically support up to four hardware breakpoints. One way to determine the number of available hardware breakpoints is to use gdb to set hardware breakpoints until it fails. For example, the gdb command `hbreak` can be used to set a hardware breakpoint at a specific memory address.
+On x86_64 CPUs, hardware breakpoints are implemented by the debug registers. Every x86_64 CPU has four debug address registers (DR0 to DR3), so up to four hardware breakpoints can be active at the same time. Fewer may be available if other tools, such as gdb or perf, are already using some of them, or when running inside a virtual machine. One way to determine the number of available hardware breakpoints is to use gdb to set hardware breakpoints until it fails. For example, the gdb command `hbreak` can be used to set a hardware breakpoint at a specific memory address.
 
 # Example Use Cases
-In this section, we will discuss how to use eBPF hardware breakpoints to monitor PostgreSQL's internal operations, like transaction ID generation and OID assignment. To be able to attach uprobes to PostgreSQL properly, a [debug build of PostgreSQL](https://github.com/jnidzwetzki/pg-lock-tracer/#postgresql-build) is used in the following examples.
+In this section, we will discuss how to use eBPF hardware breakpoints to monitor PostgreSQL's internal operations, like transaction ID generation and OID assignment. To be able to resolve PostgreSQL variables such as `TransamVariables->nextXid` with gdb, a [debug build of PostgreSQL](https://github.com/jnidzwetzki/pg-lock-tracer/#postgresql-build) is used in the following examples.
 
 ## Monitoring PostgreSQL Transaction ID Generation
 
@@ -114,7 +108,7 @@ interval:s:1 {
 }'
 ```
 
-When running the above `bpftrace` command, it prints the number of times the hardware breakpoint was triggered every second, which corresponds to the number of transactions being created in PostgreSQL. For example, the output might look like this:
+When running the above `bpftrace` command, it prints the number of times the hardware breakpoint was triggered every second, which corresponds to the number of transaction IDs assigned in PostgreSQL. For example, the output might look like this:
 
 ```bash
 21:49:45:
@@ -128,7 +122,7 @@ When running the above `bpftrace` command, it prints the number of times the har
 21:49:53: @count[postgres]: 2
 ```
 
-That means that in the one-second interval starting at 21:49:46, the hardware breakpoint was triggered once, which corresponds to one transaction being created in PostgreSQL. In the next one-second interval starting at 21:49:47, the hardware breakpoint was triggered 23 times, which corresponds to 23 transactions being created in PostgreSQL, and so on.
+That means that in the one-second interval starting at 21:49:46, the hardware breakpoint was triggered once, which corresponds to one transaction ID being assigned in PostgreSQL. In the next one-second interval starting at 21:49:47, the hardware breakpoint was triggered 23 times, which corresponds to 23 transaction IDs being assigned in PostgreSQL, and so on. Note that read-only transactions do not get a transaction ID and are not counted, while subtransactions get their own transaction ID.
 
 ## Monitoring PostgreSQL OID Assignment
 
