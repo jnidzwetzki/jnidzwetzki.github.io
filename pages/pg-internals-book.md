@@ -1,6 +1,7 @@
 ---
 layout: page
 title: PostgreSQL Internals Book
+nav_title: PostgreSQL Book
 permalink: /pg-internals-book/
 feature-img: "assets/img/header/header9.jpeg"
 thumbnail: "assets/img/pg-internals-book/cover_thumbnail.jpg"
