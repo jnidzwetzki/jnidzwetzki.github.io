@@ -33,8 +33,8 @@ position: 3
 
 # Theses
 
-* BBoxDB: A Distributed Key-Bounding-Box-Value Store - [My PhD Thesis](https://ub-deposit.fernuni-hagen.de/receive/mir_mods_00001836)
-* Distributed SECONDO - A Distributed DBMS Based on SECONDO and Apache Cassandra - [My Master Thesis](https://www.springer.com/de/book/9783658124434)
+* BBoxDB: A Distributed Key-Bounding-Box-Value Store - [My PhD Thesis](https://ub-deposit.fernuni-hagen.de/receive/mir_mods_00001836) / [Project](/portfolio/bboxdb)
+* Entwicklung eines skalierbaren und verteilten Datenbanksystems (_Development of a Scalable and Distributed Database System_) - [My Master Thesis, published as a book by Springer Vieweg (BestMasters), 2016](https://link.springer.com/book/10.1007/978-3-658-12444-1) / [Project](/portfolio/distributed-secondo)
 * Operator Cost Models for Progress Estimation and Optimization in Database Systems - My Bachelor Thesis
 
 A full list is on [Google Scholar](https://scholar.google.com/citations?hl=en&user=8u8bUJYAAAAJ) or [DBLP](https://dblp.org/pid/166/7698.html).
