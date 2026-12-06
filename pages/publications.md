@@ -4,7 +4,7 @@ title: Publications & Talks
 permalink: /publications/
 feature-img: "assets/img/header/header8.jpeg"
 tags: [Page]
-position: 3
+position: 2
 ---
 
 # Talks

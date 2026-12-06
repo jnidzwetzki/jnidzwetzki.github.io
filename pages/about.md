@@ -4,7 +4,7 @@ title: About Me
 permalink: /about/
 feature-img: "assets/img/header/header4.jpeg"
 tags: [Page]
-position: 2
+position: 3
 ---
 
 # Hi there 👋
