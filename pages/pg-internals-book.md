@@ -19,7 +19,7 @@ This project has become a multi-year journey, and I am happy to announce that th
 
 <div style="display: flex; flex-wrap: wrap; gap: 2em; align-items: center; margin: 2em 0;">
   <div style="flex: 0 1 300px;">
-    <img src="{{ '/assets/img/pg-internals-book/cover.jpg' | relative_url }}" alt="Cover of the book Introduction to PostgreSQL Internals" style="display: block; width: 100%; height: auto; padding: 0; margin: 0; box-sizing: border-box; border: 1px solid #ddd; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);">
+    <a href="{{ '/assets/img/pg-internals-book/cover-large.jpg' | relative_url }}"><img src="{{ '/assets/img/pg-internals-book/cover.jpg' | relative_url }}" alt="Cover of the book Introduction to PostgreSQL Internals" style="display: block; width: 100%; height: auto; padding: 0; margin: 0; box-sizing: border-box; border: 1px solid #ddd; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);"></a>
   </div>
   <div style="flex: 1 1 280px;" markdown="1">
 
