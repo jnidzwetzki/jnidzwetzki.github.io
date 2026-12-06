@@ -15,7 +15,7 @@ position: 0
 
 When I started working on PostgreSQL internals, I was missing a book that explained how the system works and how to extend it. I found myself reading the source code, which is well written and well documented, but it was hard to get an overview of the system. Then I started to write down my notes. During that time I also supervised a few students working on PostgreSQL-related theses. To give them a good foundation for their work and make it easier for them to get started, I put my notes together and at some point realized that I was actually writing a book.
 
-This project has become a multi-year journey, and I am happy to announce that the book is almost ready. It will be available soon, probably early next year.
+This project has become a multi-year journey, and I am happy to announce that the book is almost ready. It will be available soon, probably early 2027.
 
 <div style="display: flex; flex-wrap: wrap; gap: 2em; align-items: center; margin: 2em 0;">
   <div style="flex: 0 1 300px;">
