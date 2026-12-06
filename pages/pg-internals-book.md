@@ -58,3 +58,26 @@ The book has two main parts, plus an appendix.
 - Accessing data: scanning and sorting tuples, accessing the catalog, and the Server Programming Interface (SPI)
 - Query planning and execution: parsing, rewriting, planning, and custom scan nodes
 
+# Sneak Peek
+
+A few pages from the current draft. Click on a page to see it in full size.
+
+{% assign preview_style = "display: block; width: 100%; height: auto; padding: 0; margin: 0; box-sizing: border-box; border: 1px solid #ddd; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);" %}
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1.5em; margin: 2em 0;">
+  <figure style="margin: 0;">
+    <a href="{{ '/assets/img/pg-internals-book/page-051.jpg' | relative_url }}"><img src="{{ '/assets/img/pg-internals-book/page-051.jpg' | relative_url }}" alt="Book page showing the steps of query processing in PostgreSQL" loading="lazy" style="{{ preview_style }}"></a>
+    <figcaption style="text-align: center; font-size: 0.85em; margin-top: 0.5em;">From SQL string to query result</figcaption>
+  </figure>
+  <figure style="margin: 0;">
+    <a href="{{ '/assets/img/pg-internals-book/page-097.jpg' | relative_url }}"><img src="{{ '/assets/img/pg-internals-book/page-097.jpg' | relative_url }}" alt="Book page showing the circular transaction ID space" loading="lazy" style="{{ preview_style }}"></a>
+    <figcaption style="text-align: center; font-size: 0.85em; margin-top: 0.5em;">The transaction ID space</figcaption>
+  </figure>
+  <figure style="margin: 0;">
+    <a href="{{ '/assets/img/pg-internals-book/page-174.jpg' | relative_url }}"><img src="{{ '/assets/img/pg-internals-book/page-174.jpg' | relative_url }}" alt="Book page showing the layers involved in reading and writing pages" loading="lazy" style="{{ preview_style }}"></a>
+    <figcaption style="text-align: center; font-size: 0.85em; margin-top: 0.5em;">From the executor down to the disk</figcaption>
+  </figure>
+  <figure style="margin: 0;">
+    <a href="{{ '/assets/img/pg-internals-book/back.jpg' | relative_url }}"><img src="{{ '/assets/img/pg-internals-book/back.jpg' | relative_url }}" alt="Back cover of the book" loading="lazy" style="{{ preview_style }}"></a>
+    <figcaption style="text-align: center; font-size: 0.85em; margin-top: 0.5em;">Back cover</figcaption>
+  </figure>
+</div>
