@@ -3,16 +3,16 @@ baseurl: "/"
 url: "https://jnidzwetzki.github.io"
 
 # THEME-SPECIFIC CONFIGURATION
-title: Jan's blog                             # site's title
-description: "Software architecture, databases, and distributed systems"      # used by search engines
+title: Jan's Write-Ahead Log                             # site's title
+description: "Articles on PostgreSQL internals, query optimization, and database performance, from the query plan down to the CPU, plus tools and research by Jan Nidzwetzki."      # used by search engines
 avatar: assets/img/jan_2021_small.jpg                         # Empty for no avatar in navbar
 favicon: assets/favicon.ico                             # Icon displayed in the tab
 
 # Header and footer text
-header_text: Software architecture, databases, and distributed systems
+header_text: Databases from the query plan down to the CPU — and other random thoughts
 header_feature_image: /assets/img/header/header1.jpeg
 header_feature_image_responsive: false
-footer_text: Random things about big data, databases, and distributed systems
+footer_text: Jan's Write-Ahead Log · Flushed to disk, replayed on demand
 
 # Blog
 excerpt: true                                           # Or "truncate" (first 250 characters), "false" to disable
