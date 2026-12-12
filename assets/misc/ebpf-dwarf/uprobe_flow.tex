@@ -1,0 +1,78 @@
+% How a uprobe triggers an eBPF program
+%
+% Example for the blog post "Tracing PostgreSQL Production Builds with eBPF
+% and DWARF"
+%
+% Build:
+%   pdflatex uprobe_flow.tex
+%   pdftocairo -svg uprobe_flow.pdf ../../img/ebpf-dwarf/uprobe_flow.svg
+
+\documentclass[tikz, border=0pt]{standalone}
+
+\usepackage[T1]{fontenc}
+\usepackage[sc]{mathpazo}
+\usetikzlibrary{shadows, backgrounds, arrows.meta}
+
+\begin{document}
+\begin{tikzpicture}[
+    unit/.style={rectangle, draw, drop shadow, fill=gray!10, text width=3.6cm,
+                 minimum height=1.0cm, align=center, font=\small},
+    instr/.style={rectangle, draw, fill=gray!10, minimum width=3.2cm,
+                  minimum height=0.6cm, font=\ttfamily\small},
+    patched/.style={instr, fill=gray!35},
+    arrow/.style={-{Stealth[length=2.5mm]}},
+    num/.style={circle, draw, fill=white, inner sep=1.2pt,
+                 font=\scriptsize\bfseries},
+    label/.style={font=\footnotesize\itshape},
+    header/.style={font=\bfseries\small},
+    lane/.style={font=\bfseries\small, rotate=90, anchor=south},
+    x=1cm, y=-1cm,
+    show background rectangle,
+    background rectangle/.style={fill=white},
+    inner frame sep=4mm
+]
+
+% Lanes
+\node[lane] at (-2.4, 1.6) {User space};
+\node[lane] at (-2.4, 5.4) {Kernel space};
+\draw[dashed, gray] (-2.6, 3.5) -- (13.2, 3.5);
+
+% PostgreSQL backend: the first instruction of table_open is replaced by int3
+\node[header] at (0.6, -0.2) {PostgreSQL backend};
+\node[font=\ttfamily\small, anchor=west] at (-1.0, 0.45) {table\_open:};
+\node[patched] (int3) at (0.6, 1.1) {int3 (0xcc)};
+\node[instr] (next) at (0.6, 1.7) {mov \%rsp,\%rbp};
+\node[instr] at (0.6, 2.3) {\dots};
+\node[label, anchor=west] at (2.3, 1.1) {was \textup{\texttt{push \%rbp}}};
+
+% Out-of-line copy of the replaced instruction
+\node[unit] (xol) at (6.4, 2.2) {Out-of-line copy of\\\texttt{push \%rbp}};
+
+% Tracer
+\node[unit] (tracer) at (11.0, 1.1) {Tracer\\\textit{(e.g., pg\_lock\_tracer)}};
+
+% Kernel
+\node[unit] (handler) at (0.6, 5.4) {Uprobe handler};
+\node[unit] (prog) at (6.4, 5.4) {eBPF program\\\textit{reads registers,}\\\textit{emits event}};
+\node[unit] (buffer) at (11.0, 5.4) {Ring buffer};
+
+% 1: the backend executes int3 and switches into the kernel
+\draw[arrow] (int3.west) -- (-2.0, 1.1) -- (-2.0, 5.4)
+    node[pos=0.72, num] {1} node[pos=0.72, label, right=2mm] {Software interrupt}
+    -- (handler.west);
+
+% 2: the handler runs the eBPF program
+\draw[arrow] (handler.east) -- (prog.west) node[midway, num, above=1mm] {2};
+
+% 3: the eBPF program sends the event to the tracer
+\draw[arrow] (prog.east) -- (buffer.west) node[midway, num, above=1mm] {3};
+\draw[arrow] (buffer.north) -- (tracer.south) node[pos=0.3, label, right] {Read event};
+
+% 4: the replaced instruction is executed out of line
+\draw[arrow] (handler.north east) -- (xol.south west) node[midway, num, below right=0.5mm] {4};
+
+% 5: the backend continues after the replaced instruction
+\draw[arrow] (xol.west) -- (next.east) node[midway, num, above=1mm] {5};
+
+\end{tikzpicture}
+\end{document}

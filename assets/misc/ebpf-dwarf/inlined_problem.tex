@@ -1,0 +1,89 @@
+% A uprobe on the symbol misses the inlined copies of a function
+%
+% Example for the blog post "Tracing PostgreSQL Production Builds with eBPF
+% and DWARF"
+%
+% Build:
+%   pdflatex inlined_problem.tex
+%   pdftocairo -svg inlined_problem.pdf ../../img/ebpf-dwarf/inlined_problem.svg
+
+\documentclass[tikz, border=0pt]{standalone}
+
+\usepackage[T1]{fontenc}
+\usepackage[sc]{mathpazo}
+\usetikzlibrary{shadows, backgrounds, arrows.meta, fit}
+
+\pgfdeclarelayer{frames}
+\pgfsetlayers{background, frames, main}
+
+\begin{document}
+\begin{tikzpicture}[
+    unit/.style={rectangle, draw, drop shadow, fill=gray!10, text width=3.9cm,
+                 minimum height=1.0cm, align=center, font=\small},
+    instr/.style={rectangle, draw, fill=gray!10, minimum width=3.2cm,
+                  minimum height=0.6cm, font=\ttfamily\small},
+    patched/.style={instr, fill=gray!35},
+    function/.style={rectangle, draw, drop shadow, fill=white, inner sep=2.5mm},
+    copy/.style={rectangle, draw, dashed, inner sep=1.5mm},
+    arrow/.style={-{Stealth[length=2.5mm]}},
+    note/.style={font=\footnotesize\itshape},
+    fname/.style={font=\ttfamily\small},
+    lane/.style={font=\bfseries\small, rotate=90, anchor=south},
+    x=1cm, y=-1cm,
+    show background rectangle,
+    background rectangle/.style={fill=white},
+    inner frame sep=4mm
+]
+
+% Lanes
+\node[lane] at (-9.3, 2.5) {User space};
+\node[lane] at (-9.3, 6.6) {Kernel space};
+\draw[dashed, gray] (-9.5, 5.55) -- (12.6, 5.55);
+
+% Code of the PostgreSQL binary (drawn first, the frames are fitted around it)
+% Callers in proc.c that still call the out-of-line copy
+\node[instr] (p0) at (-5.3, 0.9) {\dots};
+\node[instr] (p1) at (-5.3, 2.2) {call GrantLock};
+\node[instr] (p2) at (-5.3, 2.8) {\dots};
+\node[instr] (p3) at (-5.3, 3.8) {\dots};
+
+% The out-of-line copy of GrantLock (has a symbol)
+\node[patched] (a1) at (0, 2.2) {int3};
+\node[instr] (a2) at (0, 2.8) {\dots};
+
+% LockAcquireExtended with an inlined copy of GrantLock
+\node[instr] (b0) at (5.3, 0.9) {\dots};
+\node[instr] (b1) at (5.3, 2.2) {\dots};
+\node[instr] (b2) at (5.3, 2.8) {\dots};
+\node[instr] (b3) at (5.3, 3.8) {\dots};
+\node[copy, fit=(b1) (b2), label={[note]above:inlined \textup{\texttt{GrantLock}}}] {};
+
+% Further callers with inlined copies of GrantLock
+\node[instr] (c0) at (10.6, 0.9) {\dots};
+\node[instr] (c1) at (10.6, 2.2) {\dots};
+\node[instr] (c2) at (10.6, 2.8) {\dots};
+\node[instr] (c3) at (10.6, 3.8) {\dots};
+\node[copy, fit=(c1) (c2), label={[note]above:inlined \textup{\texttt{GrantLock}}}] {};
+
+% Function frames
+\begin{pgfonlayer}{frames}
+    \node[function, fit=(p0) (p3), label={[fname]above:ProcSleep, ProcLockWakeup}] {};
+    \node[function, fit=(a1) (a2), label={[fname]above:GrantLock}] (fa) {};
+    \node[function, fit=(b0) (b3), label={[fname]above:LockAcquireExtended}] (fb) {};
+    \node[function, fit=(c0) (c3), label={[fname, font=\small\itshape]above:Further callers}] (fc) {};
+\end{pgfonlayer}
+
+% The remaining calls reach the out-of-line copy
+\draw[arrow] (p1.east) -- (a1.west) node[midway, note, above] {call};
+
+% Only the out-of-line copy has a uprobe
+\node[unit] (pa) at (0, 6.6) {\texttt{bpf\_lock\_grant}\\\textit{parameters from the}\\\textit{calling convention}};
+\draw[arrow] (fa.south) -- (pa.north)
+    node[pos=0.45, note, align=left, right] {uprobe on\\the symbol};
+
+% The inlined copies have no symbol and are not traced
+\node[note, align=center] at (5.3, 4.9) {no symbol, not traced};
+\node[note, align=center] at (10.6, 4.9) {no symbol, not traced};
+
+\end{tikzpicture}
+\end{document}

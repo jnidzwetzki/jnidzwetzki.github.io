@@ -1,0 +1,197 @@
+% The compile units of the postgres binary without LTO (Debian package) and
+% with LTO (PGDG package for Ubuntu 24.04) of PostgreSQL 17.12
+%
+% Example for the blog post "Tracing PostgreSQL Production Builds with eBPF
+% and DWARF"
+%
+% Build:
+%   pdflatex compile_units.tex
+%   pdftocairo -svg compile_units.pdf ../../img/ebpf-dwarf/compile_units.svg
+
+\documentclass[tikz, border=0pt]{standalone}
+
+\usepackage[T1]{fontenc}
+\usepackage[sc]{mathpazo}
+\usetikzlibrary{shadows, backgrounds, arrows.meta, fit}
+
+\pgfdeclarelayer{frames}
+\pgfdeclarelayer{lines}
+\pgfsetlayers{background, frames, lines, main}
+
+\begin{document}
+\begin{tikzpicture}[
+    file/.style={rectangle, draw, drop shadow, fill=white, text width=1.9cm,
+                 align=center, inner sep=1.5mm, font=\small,
+                 execute at begin node=\strut},
+    object/.style={file, fill=gray!10},
+    cu/.style={rectangle, draw, fill=white, text width=6.2cm, align=left,
+               anchor=north west, inner sep=1.5mm, font=\small},
+    abstract/.style={cu, fill=gray!35, text width=5.2cm},
+    copies/.style={cu, fill=gray!10, text width=5.2cm},
+    caller/.style={cu, text width=5.2cm},
+    inlined/.style={cu, fill=gray!10, text width=4.5cm},
+    part/.style={rectangle, draw, fill=gray!10, text width=1.9cm, align=center,
+                 inner sep=1mm, font=\footnotesize\itshape,
+                 execute at begin node=\strut},
+    frame/.style={rectangle, draw, drop shadow, fill=white, inner sep=3mm},
+    arrow/.style={-{Stealth[length=2.5mm]}},
+    ref/.style={-{Stealth[length=2.5mm]}, dashed, thick},
+    tree/.style={draw, gray!70!black},
+    note/.style={font=\footnotesize\itshape},
+    title/.style={font=\bfseries\small},
+    x=1cm, y=-1cm,
+    show background rectangle,
+    background rectangle/.style={fill=white},
+    inner frame sep=4mm
+]
+
+% ------------------------------------------------------------------------
+% Without LTO
+% ------------------------------------------------------------------------
+\node[title, anchor=west] at (0, -0.9) {Without LTO \textmd{\textit{(Debian)}}};
+
+\node[file] (ls1) at (1.2, 0.2) {\texttt{lock.c}};
+\node[file] (ls2) at (3.7, 0.2) {\texttt{proc.c}};
+\node[file] (ls3) at (6.2, 0.2) {\dots};
+
+\node[object] (lo1) at (1.2, 1.9) {\texttt{lock.o}\\\textit{\footnotesize CU with code\strut}};
+\node[object] (lo2) at (3.7, 1.9) {\texttt{proc.o}\\\textit{\footnotesize CU with code\strut}};
+\node[object] (lo3) at (6.2, 1.9) {\dots\\\textit{\footnotesize\strut}};
+
+\foreach \i in {1, 2, 3} {
+    \draw[arrow] (ls\i.south) -- (lo\i.north);
+}
+\node[note, anchor=west] at (1.3, 1.05) {compiler};
+
+\begin{scope}[yshift=-2.4cm]
+% Debug file
+\node[cu] (lcu1) at (0.3, 4.4) {\texttt{DW\_TAG\_compile\_unit} \texttt{lock.c}\\
+    \textit{\footnotesize code of \texttt{lock.c}}};
+\node[abstract] (labs) at (1.3, 5.6) {\texttt{GrantLock}\quad\textit{\footnotesize abstract instance}};
+\node[copies] (looc) at (1.3, 6.4) {\texttt{GrantLock}\quad\textit{\footnotesize out-of-line copy with code}};
+\node[caller] (lcal) at (1.3, 7.2) {\texttt{lock\_twophase\_recover}};
+\node[inlined] (linl) at (2.0, 8.0) {\texttt{GrantLock}\quad\textit{\footnotesize inlined copy with code}};
+\node[cu] (lcu2) at (0.3, 9.1) {\texttt{DW\_TAG\_compile\_unit} \texttt{proc.c}\\
+    \textit{\footnotesize code of \texttt{proc.c}}};
+\node[caller] (lpcal) at (1.3, 10.3) {\texttt{ProcLockWakeup}\\
+    \textit{\footnotesize calls the out-of-line copy of \texttt{GrantLock}}};
+\node[cu, draw=none, fill=none] (lcu3) at (0.3, 11.5) {\dots};
+
+\coordinate (lright) at (7.45, 5.0);
+\node[title, anchor=west] (ltitle) at (0.3, 3.95) {Debug file of \texttt{postgres}};
+
+\begin{pgfonlayer}{frames}
+    \node[frame, fit=(ltitle) (lcu1) (lcu3) (lright),
+ ] (lf) {};
+\end{pgfonlayer}
+
+\begin{pgfonlayer}{lines}
+    \draw[tree] ([xshift=4mm]lcu1.south west) |- (labs.west);
+    \draw[tree] ([xshift=4mm]lcu1.south west) |- (looc.west);
+    \draw[tree] ([xshift=4mm]lcu1.south west) |- (lcal.west);
+    \draw[tree] ([xshift=4mm]lcal.south west) |- (linl.west);
+    \draw[tree] ([xshift=4mm]lcu2.south west) |- (lpcal.west);
+\end{pgfonlayer}
+
+\coordinate (lbus) at (7.1, 0);
+\draw[ref] (linl.east) -- (linl.east -| lbus) |- (labs.east);
+\draw[dashed, thick] (looc.east) -- (looc.east -| lbus);
+
+\end{scope}
+
+% The linker puts the compile units one after another into the debug file
+\foreach \i in {1, 2, 3} {
+    \draw[arrow] (lo\i.south) -- (lo\i.south |- lf.north);
+}
+\node[note, anchor=west] at (1.3, 4.2) {linker};
+\node[note, anchor=north, align=center] at (lf.south) {836 compile units, one per object file\\\texttt{GrantLock}: 1 out-of-line copy, 5 inlined copies};
+
+% Separator
+\draw[dashed, gray] (8.45, -1.1) -- (8.45, 19.4);
+
+% ------------------------------------------------------------------------
+% With LTO
+% ------------------------------------------------------------------------
+\begin{scope}[xshift=9.4cm]
+\node[title, anchor=west] at (0, -0.9) {With LTO \textmd{\textit{(Ubuntu)}}};
+
+\node[file] (rs1) at (1.2, 0.2) {\texttt{lock.c}};
+\node[file] (rs2) at (3.7, 0.2) {\texttt{proc.c}};
+\node[file] (rs3) at (6.2, 0.2) {\dots};
+
+\node[object] (ro1) at (1.2, 1.9) {\texttt{lock.o}\\\textit{\footnotesize CU, GIMPLE\strut}};
+\node[object] (ro2) at (3.7, 1.9) {\texttt{proc.o}\\\textit{\footnotesize CU, GIMPLE\strut}};
+\node[object] (ro3) at (6.2, 1.9) {\dots\\\textit{\footnotesize\strut}};
+
+\foreach \i in {1, 2, 3} {
+    \draw[arrow] (rs\i.south) -- (ro\i.north);
+}
+\node[note, anchor=west] at (1.3, 1.05) {compiler};
+
+\begin{scope}[yshift=-2.4cm]
+% Debug file
+\node[cu] (rcu1) at (0.3, 4.4) {\texttt{DW\_TAG\_compile\_unit} \texttt{lock.c}\\
+    \textit{\footnotesize no code}};
+\node[abstract] (rabs) at (1.3, 5.6) {\texttt{GrantLock}\quad\textit{\footnotesize abstract instance}};
+\node[cu] (rcu2) at (0.3, 6.7) {\texttt{DW\_TAG\_compile\_unit} \texttt{proc.c}\\
+    \textit{\footnotesize no code}};
+\node[cu, draw=none, fill=none] (rcu3) at (0.3, 7.9) {\dots};
+\node[cu] (rcu4) at (0.3, 8.7) {\texttt{DW\_TAG\_compile\_unit} \texttt{<artificial>}\\
+    \textit{\footnotesize code of one partition}};
+\node[copies] (rooc) at (1.3, 9.9) {\texttt{GrantLock}\quad\textit{\footnotesize out-of-line copy with code}};
+\node[caller] (rcal) at (1.3, 10.7) {\texttt{lock\_twophase\_recover}};
+\node[inlined] (rinl) at (2.0, 11.5) {\texttt{GrantLock}\quad\textit{\footnotesize inlined copy with code}};
+\node[cu, draw=none, fill=none] (rcu5) at (0.3, 12.5) {\dots};
+\node[cu] (rcu6) at (0.3, 13.3) {\texttt{DW\_TAG\_compile\_unit} \texttt{<artificial>}\\
+    \textit{\footnotesize code of another partition}};
+\node[caller] (rpcal) at (1.3, 14.5) {\texttt{ProcLockWakeup}\quad\textit{\footnotesize from \texttt{proc.c}}};
+\node[inlined] (rpinl) at (2.0, 15.3) {\texttt{GrantLock}\quad\textit{\footnotesize inlined copy with code}};
+
+\coordinate (rright) at (7.45, 5.0);
+\node[title, anchor=west] (rtitle) at (0.3, 3.95) {Debug file of \texttt{postgres}};
+
+\begin{pgfonlayer}{frames}
+    \node[frame, fit=(rtitle) (rcu1) (rpinl) (rright),
+ ] (rf) {};
+\end{pgfonlayer}
+
+\begin{pgfonlayer}{lines}
+    \draw[tree] ([xshift=4mm]rcu1.south west) |- (rabs.west);
+    \draw[tree] ([xshift=4mm]rcu4.south west) |- (rooc.west);
+    \draw[tree] ([xshift=4mm]rcu4.south west) |- (rcal.west);
+    \draw[tree] ([xshift=4mm]rcal.south west) |- (rinl.west);
+    \draw[tree] ([xshift=4mm]rcu6.south west) |- (rpcal.west);
+    \draw[tree] ([xshift=4mm]rpcal.south west) |- (rpinl.west);
+\end{pgfonlayer}
+
+\coordinate (rbus) at (7.1, 0);
+\draw[dashed, thick] (rooc.east) -- (rooc.east -| rbus);
+\draw[dashed, thick] (rinl.east) -- (rinl.east -| rbus);
+\draw[ref] (rpinl.east) -- (rpinl.east -| rbus) |- (rabs.east);
+\node[note, anchor=west, align=left] at (7.95, 10.2) {\textup{\texttt{DW\_AT\_abstract\_origin}}\\to another\\compile unit};
+
+\end{scope}
+
+% At link time, GCC compiles the whole program again, split into partitions
+\node[note, anchor=west] (ptitle) at (0.3, 3.5) {linker: GCC compiles the whole program again, split into partitions};
+\node[part] (pp1) at (1.2, 4.25) {partition 1};
+\node[part] (pp2) at (3.7, 4.25) {\dots};
+\node[part] (pp3) at (6.2, 4.25) {partition 128};
+\coordinate (pleft) at (0.3, 4.25);
+\coordinate (pright) at (7.45, 4.25);
+\begin{pgfonlayer}{frames}
+    \node[frame, fit=(ptitle) (pp1) (pp3) (pleft) (pright)] (pf) {};
+\end{pgfonlayer}
+\foreach \i in {1, 2, 3} {
+    \draw[arrow] (ro\i.south) -- (ro\i.south |- pf.north);
+}
+\foreach \i in {1, 2, 3} {
+    \draw[arrow] (pp\i.south) -- (pp\i.south |- rf.north);
+}
+\node[note, anchor=west, align=left] at (7.95, 5.45) {each partition becomes\\one \texttt{<artificial>}\\compile unit};
+\node[note, anchor=north, align=center] at (rf.south) {836 compile units + 128 \texttt{<artificial>} compile units\\\texttt{GrantLock}: 1 out-of-line copy, 7 inlined copies};
+\end{scope}
+
+
+\end{tikzpicture}
+\end{document}

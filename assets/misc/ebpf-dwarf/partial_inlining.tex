@@ -1,0 +1,90 @@
+% Partial inlining of CommandCounterIncrement: how the function is cut into
+% the code at the symbol, the .part.0 copy, and the .cold part
+%
+% Example for the blog post "Tracing PostgreSQL Production Builds with eBPF
+% and DWARF"
+%
+% Build:
+%   pdflatex partial_inlining.tex
+%   pdftocairo -svg partial_inlining.pdf ../../img/ebpf-dwarf/partial_inlining.svg
+
+\documentclass[tikz, border=0pt]{standalone}
+
+\usepackage[T1]{fontenc}
+\usepackage[sc]{mathpazo}
+\usetikzlibrary{shadows, backgrounds, arrows.meta, fit}
+
+\pgfdeclarelayer{frames}
+\pgfsetlayers{background, frames, main}
+
+\begin{document}
+\begin{tikzpicture}[
+    src/.style={rectangle, draw, fill=gray!10, minimum width=6.0cm,
+                minimum height=0.6cm, font=\ttfamily\footnotesize},
+    patched/.style={src, fill=gray!35},
+    cold/.style={src, fill=gray!35},
+    function/.style={rectangle, draw, drop shadow, fill=white, inner sep=2.5mm},
+    arrow/.style={-{Stealth[length=2.5mm]}},
+    note/.style={font=\footnotesize\itshape},
+    fname/.style={font=\ttfamily\small},
+    x=1cm, y=-1cm,
+    show background rectangle,
+    background rectangle/.style={fill=white},
+    inner frame sep=4mm
+]
+
+% Caller that calls the function via its symbol
+\node[src] (a0) at (-1.2, -0.2) {\dots};
+\node[src] (a1) at (-1.2, 0.4) {CommandCounterIncrement();};
+\node[src] (a2) at (-1.2, 1.0) {\dots};
+
+% The code at the symbol: only the check is left
+\node[patched] (s1) at (8.0, 0.4) {if (currentCommandIdUsed)};
+\node[src] (s2) at (8.0, 1.0) {\quad CommandCounterIncrement.part.0();};
+\node[note, anchor=west] at ([xshift=4mm]s1.east) {uprobe};
+
+% Caller that contains the inlined check
+\node[src] (b0) at (16.0, -0.2) {\dots};
+\node[src] (b1) at (16.0, 0.4) {if (currentCommandIdUsed)};
+\node[src] (b2) at (16.0, 1.0) {\quad CommandCounterIncrement.part.0();};
+\node[src] (b3) at (16.0, 1.6) {\dots};
+
+% The rest of the function
+\node[src] (p1) at (8.0, 5.0) {if (IsInParallelMode() || ...)};
+\node[src] (p2) at (8.0, 5.6) {currentCommandId += 1;};
+\node[src] (p3) at (8.0, 6.2) {if (... == InvalidCommandId)};
+\node[src] (p4) at (8.0, 6.8) {currentCommandIdUsed = false;};
+\node[src] (p5) at (8.0, 7.4) {SnapshotSetCommandId(...);};
+\node[src] (p6) at (8.0, 8.0) {AtCCI\_LocalCache();};
+
+% The rarely executed code
+\node[cold] (c1) at (-1.2, 5.0) {ereport(ERROR, ...);};
+\node[cold] (c2) at (-1.2, 5.6) {currentCommandId -= 1;};
+\node[cold] (c3) at (-1.2, 6.2) {ereport(ERROR, ...);};
+
+% Function frames
+\begin{pgfonlayer}{frames}
+    \node[function, fit=(a0) (a2), label={[note]above:Caller}] (fa) {};
+    \node[function, fit=(s1) (s2), label={[fname]above:CommandCounterIncrement}] (fs) {};
+    \node[function, fit=(b0) (b3), label={[note]above:Caller with inlined check}] (fb) {};
+    \node[function, fit=(p1) (p6), label={[fname]above:CommandCounterIncrement.part.0}] (fp) {};
+    \node[function, fit=(c1) (c3), label={[fname]above:CommandCounterIncrement.part.0.cold}] (fc) {};
+\end{pgfonlayer}
+
+% The call via the symbol hits the uprobe
+\draw[arrow] (a1.east) -- (s1.west) node[midway, note, above] {traced};
+
+% The code at the symbol jumps to the rest of the function
+\draw[arrow] (s2.east) -- (12.0, 1.0) |- (fp.east |- p1)
+    node[pos=0.3, note, left] {jmp};
+
+% The caller with the inlined check calls the rest of the function directly
+\draw[arrow] (b2.east) -- ++(0.8, 0) |- (fp.east |- p2)
+    node[pos=0.25, note, right] {not traced};
+
+% Error paths
+\draw[arrow, dashed] (p1.west) -- (fc.east |- c1) node[midway, note, above] {parallel mode};
+\draw[arrow, dashed] (p3.west) -- ++(-0.7, 0) |- (fc.east |- c2) node[pos=0.75, note, below] {overflow};
+
+\end{tikzpicture}
+\end{document}

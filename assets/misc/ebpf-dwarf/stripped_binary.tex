@@ -1,0 +1,86 @@
+% The sections of an ELF file before and after stripping
+%
+% Example for the blog post "Tracing PostgreSQL Production Builds with eBPF
+% and DWARF"
+%
+% Build:
+%   pdflatex stripped_binary.tex
+%   pdftocairo -svg stripped_binary.pdf ../../img/ebpf-dwarf/stripped_binary.svg
+
+\documentclass[tikz, border=0pt]{standalone}
+
+\usepackage[T1]{fontenc}
+\usepackage[sc]{mathpazo}
+\usetikzlibrary{shadows, backgrounds, arrows.meta, fit}
+
+\pgfdeclarelayer{frames}
+\pgfsetlayers{background, frames, main}
+
+\begin{document}
+\begin{tikzpicture}[
+    section/.style={rectangle, draw, fill=gray!10, minimum width=5.2cm,
+                    minimum height=0.6cm, font=\small},
+    debug/.style={section, fill=gray!35},
+    frame/.style={rectangle, draw, drop shadow, fill=white, inner sep=2.5mm},
+    arrow/.style={-{Stealth[length=2.5mm]}},
+    note/.style={font=\footnotesize\itshape},
+    fname/.style={font=\bfseries\small},
+    lane/.style={font=\bfseries\small, rotate=90, anchor=south},
+    x=1cm, y=-1cm,
+    show background rectangle,
+    background rectangle/.style={fill=white},
+    inner frame sep=4mm
+]
+
+% Lanes
+\node[lane] at (-3.3, 2.2) {Loaded into memory};
+\node[lane] at (-3.3, 7.1) {Not loaded};
+\draw[dashed, gray] (-3.5, 4.6) -- (13.4, 4.6);
+
+% Not stripped (e.g., a debug build)
+\node[section] (l1) at (0, 1.0) {\texttt{.note.gnu.build-id}\quad\textit{\footnotesize build ID}};
+\node[section] (l2) at (0, 1.6) {\texttt{.dynsym}\quad\textit{\footnotesize non-static functions}};
+\node[section] (l3) at (0, 2.2) {\texttt{.dynstr}\quad\textit{\footnotesize names}};
+\node[section] (l4) at (0, 2.8) {\texttt{.text}\quad\textit{\footnotesize machine code}};
+\node[section] (l5) at (0, 3.4) {\dots};
+\node[debug] (l6) at (0, 5.8) {\texttt{.debug\_info}\quad\textit{\footnotesize DWARF}};
+\node[debug] (l7) at (0, 6.4) {\texttt{.debug\_line}\quad\textit{\footnotesize DWARF}};
+\node[debug] (l8) at (0, 7.0) {\dots};
+\node[debug] (l9) at (0, 7.6) {\texttt{.symtab}\quad\textit{\footnotesize all functions}};
+\node[debug] (l10) at (0, 8.2) {\texttt{.strtab}\quad\textit{\footnotesize names}};
+
+% Stripped binary (e.g., a distribution package)
+\node[section] (r1) at (9.0, 1.0) {\texttt{.note.gnu.build-id}\quad\textit{\footnotesize build ID}};
+\node[section] (r2) at (9.0, 1.6) {\texttt{.dynsym}\quad\textit{\footnotesize non-static functions}};
+\node[section] (r3) at (9.0, 2.2) {\texttt{.dynstr}\quad\textit{\footnotesize names}};
+\node[section] (r4) at (9.0, 2.8) {\texttt{.text}\quad\textit{\footnotesize machine code}};
+\node[section] (r5) at (9.0, 3.4) {\dots};
+\node[debug] (r6) at (9.0, 5.2) {\texttt{.gnu\_debuglink}\quad\textit{\footnotesize debug file name}};
+
+% Debug package with the removed sections
+\node[debug] (d1) at (9.0, 6.9) {\texttt{.debug\_info}\quad\textit{\footnotesize DWARF}};
+\node[debug] (d2) at (9.0, 7.5) {\texttt{.debug\_line}\quad\textit{\footnotesize DWARF}};
+\node[debug] (d3) at (9.0, 8.1) {\dots};
+\node[debug] (d4) at (9.0, 8.7) {\texttt{.symtab}\quad\textit{\footnotesize all functions}};
+\node[debug] (d5) at (9.0, 9.3) {\texttt{.strtab}\quad\textit{\footnotesize names}};
+
+% Frames
+\begin{pgfonlayer}{frames}
+    \node[frame, fit=(l1) (l10), label={[fname]above:Not stripped \textmd{\textit{(e.g., debug build)}}}] (lf) {};
+    \node[frame, fit=(r1) (r6), label={[fname]above:Stripped binary \textmd{\textit{(e.g., distribution package)}}}] (rt) {};
+    \node[frame, fit=(d1) (d5), label={[fname]above:Debug package \textmd{\textit{(e.g., postgresql-17-dbgsym)}}}] (rb) {};
+\end{pgfonlayer}
+
+% Stripping keeps the loaded sections and moves the others to the debug package
+\coordinate (yu) at (0, 2.2);
+\coordinate (yl) at (0, 7.0);
+\draw[arrow] (lf.east |- yu) -- (rt.west |- yu) node[midway, note, above] {kept};
+\draw[arrow] (lf.east |- yl) -- (rb.west |- yl) node[midway, note, above] {moved};
+
+% The debug package is found via the build ID or the .gnu_debuglink section
+\draw[arrow, dashed] (rt.east |- r1) -- ++(0.8, 0) |- (rb.east |- d1)
+    node[pos=0.2, note, align=left, right] {found via the build ID\\or \texttt{.gnu\_debuglink}};
+\draw[dashed] (rt.east |- r6) -- ++(0.8, 0);
+
+\end{tikzpicture}
+\end{document}

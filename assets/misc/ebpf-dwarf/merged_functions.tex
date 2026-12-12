@@ -1,0 +1,77 @@
+% Probing merged functions: table_close in the Ubuntu package (LTO)
+%
+% Example for the blog post "Tracing PostgreSQL Production Builds with eBPF
+% and DWARF"
+%
+% Build:
+%   pdflatex merged_functions.tex
+%   pdftocairo -svg merged_functions.pdf ../../img/ebpf-dwarf/merged_functions.svg
+
+\documentclass[tikz, border=0pt]{standalone}
+
+\usepackage[T1]{fontenc}
+\usepackage[sc]{mathpazo}
+\usetikzlibrary{shadows, backgrounds, arrows.meta, fit}
+
+\pgfdeclarelayer{frames}
+\pgfsetlayers{background, frames, main}
+
+\begin{document}
+\begin{tikzpicture}[
+    unit/.style={rectangle, draw, drop shadow, fill=gray!10, text width=3.9cm,
+                 minimum height=1.0cm, align=center, font=\small},
+    function/.style={rectangle, draw, drop shadow, fill=white, inner sep=2.5mm},
+    arrow/.style={-{Stealth[length=2.5mm]}},
+    note/.style={font=\footnotesize\itshape},
+    fname/.style={font=\ttfamily\small},
+    lane/.style={font=\bfseries\small, rotate=90, anchor=south, align=center},
+    x=1cm, y=-1cm,
+    show background rectangle,
+    background rectangle/.style={fill=white},
+    inner frame sep=4mm
+]
+
+% Lanes
+\node[lane] at (-4.0, 1.0) {Source code};
+\node[lane] at (-4.0, 4.7) {Binary and\\debug information};
+\node[lane] at (-4.0, 8.0) {pg-lock-tracer};
+\draw[dashed, gray] (-4.2, 2.35) -- (12.6, 2.35);
+\draw[dashed, gray] (-4.2, 6.75) -- (12.6, 6.75);
+
+% Calls in the source code
+\node[unit] (s1) at (0, 1.0) {\texttt{table\_close()}\\\textit{about 700 calls in}\\\textit{PostgreSQL}};
+\node[unit] (s2) at (5.3, 1.0) {\texttt{sequence\_close()}\\\textit{10 calls in}\\\textit{\texttt{sequence.c}}};
+\node[unit] (s3) at (10.6, 1.0) {\texttt{table\_close()}\\\textit{calls in extensions}};
+
+% The copies of sequence_close (all calls of both functions in PostgreSQL)
+\node[unit] (o) at (0, 4.9) {out-of-line copy\\\textit{(symbol \texttt{sequence\_close})}};
+\node[unit] (i) at (5.3, 4.9) {705 inlined copies};
+
+% The symbol of table_close has code, but the debug information has no copy
+\node[unit] (t) at (10.6, 4.9) {symbol \texttt{table\_close}\\\textit{no copies in the}\\\textit{debug information}};
+
+\begin{pgfonlayer}{frames}
+    \node[function, fit=(o) (i), inner ysep=3.5mm,
+          label={[fname]above:copies of sequence\_close}] (seq) {};
+\end{pgfonlayer}
+
+% GCC merges table_close with sequence_close (-fipa-icf) and inlines it
+\draw[arrow] (s1.south) -- (s1.south |- seq.north)
+    node[note, align=left, anchor=west, pos=0.55] at ([xshift=1mm]s1.south |- 0, 2.95) {merged with\\\texttt{sequence\_close}};
+\draw[arrow, dashed] (s2.south) -- (s2.south |- seq.north);
+\draw[arrow] (s3.south) -- (t.north)
+    node[note, align=left, anchor=west] at ([xshift=1mm]s3.south |- 0, 2.95) {call through the\\dynamic symbol table};
+
+% Probes: all are reported as calls of table_close
+\node[unit, text width=7.6cm] (h) at (5.3, 8.6) {reported as calls of \texttt{table\_close}};
+
+\draw[arrow] (seq.south) -- (seq.south |- h.north)
+    node[note, align=left, anchor=west] at ([xshift=1mm]seq.south |- 0, 7.45) {uprobes at the\\DWARF addresses};
+\draw[arrow] (t.south) |- (h.east)
+    node[note, align=left, anchor=west] at ([xshift=1mm]t.south |- 0, 7.45) {uprobe on\\the symbol};
+
+% The price of the fallback
+\node[note, align=left, anchor=west] at ([xshift=1mm]s2.south |- 0, 2.95) {closing a sequence is\\also reported};
+
+\end{tikzpicture}
+\end{document}

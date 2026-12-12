@@ -1,0 +1,82 @@
+% How a parameter with an entry value location (DW_OP_entry_value) is read:
+% an additional probe at the entry of the containing function stores the
+% register in a BPF map (per thread), and the probe at the inlined copy reads
+% it from there. The figure is generic, since none of the parameters traced
+% by pg-lock-tracer uses an entry value in the Debian and Ubuntu packages of
+% PostgreSQL 17.12
+%
+% Example for the blog post "Tracing PostgreSQL Production Builds with eBPF
+% and DWARF"
+%
+% Build:
+%   pdflatex entry_values.tex
+%   pdftocairo -svg entry_values.pdf ../../img/ebpf-dwarf/entry_values.svg
+
+\documentclass[tikz, border=0pt]{standalone}
+
+\usepackage[T1]{fontenc}
+\usepackage[sc]{mathpazo}
+\usetikzlibrary{shadows, backgrounds, arrows.meta, fit}
+
+\pgfdeclarelayer{frames}
+\pgfsetlayers{background, frames, main}
+
+\begin{document}
+\begin{tikzpicture}[
+    instr/.style={rectangle, draw, fill=gray!10, text width=5.2cm,
+                  minimum height=0.6cm, align=left, font=\small},
+    patched/.style={instr, fill=gray!35},
+    bpf/.style={rectangle, draw, drop shadow, fill=white, text width=5.4cm,
+                align=center, inner sep=1.5mm, font=\small},
+    map/.style={bpf, fill=gray!10},
+    function/.style={rectangle, draw, drop shadow, fill=white, inner sep=1.5mm},
+    arrow/.style={-{Stealth[length=2.5mm]}},
+    note/.style={font=\footnotesize\itshape},
+    header/.style={font=\bfseries\small},
+    x=1cm, y=-1cm,
+    show background rectangle,
+    background rectangle/.style={fill=white},
+    inner frame sep=4mm
+]
+
+% ---------------------------------------------------------------------------
+% Left: the code of the containing function
+% ---------------------------------------------------------------------------
+\node[header] at (2.0, -1.3) {Containing function};
+
+\node[patched] (entry) at (2.0, 0.0) {entry: parameter in \texttt{\%rsi}};
+\node[instr]          at (2.0, 0.6) {\dots};
+\node[instr] (over)   at (2.0, 1.2) {\texttt{\%rsi} is overwritten};
+\node[instr]          at (2.0, 1.8) {\dots};
+\node[instr]          at (2.0, 2.4) {\dots};
+\node[instr]          at (2.0, 3.0) {\dots};
+\node[patched, minimum height=1.0cm] (copy) at (2.0, 3.8)
+    {inlined copy, parameter at\\\texttt{DW\_OP\_entry\_value(DW\_OP\_reg4)}};
+\node[instr] (last)   at (2.0, 4.6) {\dots};
+
+\begin{pgfonlayer}{frames}
+    \node[function, fit=(entry) (last)] {};
+\end{pgfonlayer}
+
+% Time axis
+\draw[arrow] (-1.6, -0.3) -- node[note, rotate=90, above] {time} (-1.6, 4.9);
+
+% ---------------------------------------------------------------------------
+% Right: the BPF functions and the map
+% ---------------------------------------------------------------------------
+\node[header] at (10.0, -1.3) {BPF program};
+
+\node[bpf] (save) at (10.0, 0.0) {probe 1: \texttt{entry\_value\_\dots\_si\_save}\\
+    \textit{\footnotesize stores \texttt{ctx->si} in the map}};
+\node[map] (hash) at (10.0, 1.9) {BPF hash map\\
+    \textit{\footnotesize key: thread (\texttt{pid\_tgid}), value: \texttt{\%rsi} at the entry}};
+\node[bpf] (site) at (10.0, 3.8) {probe 2: \texttt{site\_\dots}\\
+    \textit{\footnotesize reads the value from the map and calls the handler}};
+
+\draw[arrow] (entry.east) -- node[note, above] {uprobe} (save.west);
+\draw[arrow] (copy.east) -- node[note, above] {uprobe} (site.west);
+\draw[arrow] (save.south) -- node[note, right] {write} (hash.north);
+\draw[arrow] (hash.south) -- node[note, right] {read} (site.north);
+
+\end{tikzpicture}
+\end{document}

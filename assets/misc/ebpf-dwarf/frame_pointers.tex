@@ -1,0 +1,103 @@
+% Walking the stack with frame pointers, and what happens if one function
+% omits its frame pointer
+%
+% Example for the blog post "Tracing PostgreSQL Production Builds with eBPF
+% and DWARF"
+%
+% Build:
+%   pdflatex frame_pointers.tex
+%   pdftocairo -svg frame_pointers.pdf ../../img/ebpf-dwarf/frame_pointers.svg
+
+\documentclass[tikz, border=0pt]{standalone}
+
+\usepackage[T1]{fontenc}
+\usepackage[sc]{mathpazo}
+\usetikzlibrary{shadows, backgrounds, arrows.meta, fit}
+
+\pgfdeclarelayer{frames}
+\pgfsetlayers{background, frames, main}
+
+\begin{document}
+\begin{tikzpicture}[
+    slot/.style={rectangle, draw, fill=gray!10, minimum width=4.2cm,
+                 minimum height=0.6cm, font=\small},
+    ret/.style={slot, fill=gray!35},
+    reg/.style={rectangle, draw, fill=white, minimum width=1.4cm,
+                minimum height=0.6cm, font=\ttfamily\small},
+    function/.style={rectangle, draw, drop shadow, fill=white, inner sep=1.5mm},
+    arrow/.style={-{Stealth[length=2.5mm]}},
+    note/.style={font=\footnotesize\itshape},
+    fname/.style={font=\ttfamily\small},
+    header/.style={font=\bfseries\small},
+    x=1cm, y=-1cm,
+    show background rectangle,
+    background rectangle/.style={fill=white},
+    inner frame sep=4mm
+]
+
+% ---------------------------------------------------------------------------
+% Left: all functions keep their frame pointer
+% ---------------------------------------------------------------------------
+\node[header] at (0, -1.3) {With frame pointers};
+\node[note] at (0, -0.75) {\dots};
+
+\node[ret]  (a1) at (0, 0.0) {return address};
+\node[slot] (a2) at (0, 0.6) {saved \texttt{\%rbp}};
+\node[slot] (a3) at (0, 1.2) {local variables};
+
+\node[ret]  (b1) at (0, 2.2) {return address};
+\node[slot] (b2) at (0, 2.8) {saved \texttt{\%rbp}};
+\node[slot] (b3) at (0, 3.4) {local variables};
+
+\node[ret]  (c1) at (0, 4.4) {return address};
+\node[slot] (c2) at (0, 5.0) {saved \texttt{\%rbp}};
+\node[slot] (c3) at (0, 5.6) {local variables};
+
+\node[reg] (rbp1) at (-1.4, 6.9) {\%rbp};
+
+\begin{pgfonlayer}{frames}
+    \node[function, fit=(a1) (a3), label={[fname]left:relation\_open}] {};
+    \node[function, fit=(b1) (b3), label={[fname]left:LockRelationOid}] {};
+    \node[function, fit=(c1) (c3), label={[fname]left:LockAcquireExtended}] {};
+\end{pgfonlayer}
+
+% The chain of saved frame pointers
+\draw[arrow] (rbp1.east) -- (2.6, 6.9) |- (c2.east);
+\draw[arrow] (c2.east) to[out=0, in=0, looseness=1.6] (b2.east);
+\draw[arrow] (b2.east) to[out=0, in=0, looseness=1.6] (a2.east);
+\draw[arrow] (a2.east) to[out=0, in=0, looseness=1.6] (2.3, -0.75) -- (0.4, -0.75);
+
+\node[note, align=center] at (0, 7.7) {the return addresses form the stack trace};
+
+% ---------------------------------------------------------------------------
+% Right: LockRelationOid omits its frame pointer
+% ---------------------------------------------------------------------------
+\node[header] at (10.0, -1.3) {\texttt{LockRelationOid} without frame pointer};
+
+\node[ret, opacity=0.4, text opacity=0.4]  (d1) at (10.0, 0.0) {return address};
+\node[slot, opacity=0.4, text opacity=0.4] (d2) at (10.0, 0.6) {saved \texttt{\%rbp}};
+\node[slot, opacity=0.4, text opacity=0.4] (d3) at (10.0, 1.2) {local variables};
+
+\node[ret]  (e1) at (10.0, 2.2) {return address};
+\node[slot, minimum height=1.2cm] (e2) at (10.0, 3.1) {local variables};
+
+\node[ret]  (f1) at (10.0, 4.4) {return address};
+\node[slot] (f2) at (10.0, 5.0) {saved \texttt{\%rbp}: \textit{arbitrary value}};
+\node[slot] (f3) at (10.0, 5.6) {local variables};
+
+\node[reg] (rbp2) at (8.6, 6.9) {\%rbp};
+
+\begin{pgfonlayer}{frames}
+    \node[function, fit=(d1) (d3), opacity=0.4, label={[fname, opacity=0.4]left:relation\_open}] {};
+    \node[function, fit=(e1) (e2), label={[fname]left:LockRelationOid}] {};
+    \node[function, fit=(f1) (f3), label={[fname]left:LockAcquireExtended}] {};
+\end{pgfonlayer}
+
+\draw[arrow] (rbp2.east) -- (12.6, 6.9) |- (f2.east);
+\draw[arrow, dashed] (f2.east) to[out=0, in=-90] (13.6, 3.6)
+    node[note, above, align=center] {no pointer to a\\stack frame: the trace\\ends or shows\\wrong addresses};
+
+\node[note, align=center] at (10.0, 7.7) {\texttt{LockRelationOid} used \texttt{\%rbp} as a general-purpose register};
+
+\end{tikzpicture}
+\end{document}

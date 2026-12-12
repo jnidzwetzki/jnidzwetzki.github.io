@@ -1,0 +1,108 @@
+% How a stack location of a parameter is resolved: the parameter lockmode of
+% the inlined copy of GrantLock in ProcSleep (PGDG package for Ubuntu 24.04,
+% PostgreSQL 17.12). DW_OP_fbreg is relative to the frame base of ProcSleep,
+% which is the CFA, and the CFA rule is taken from .eh_frame
+%
+% Example for the blog post "Tracing PostgreSQL Production Builds with eBPF
+% and DWARF"
+%
+% Build:
+%   pdflatex stack_location.tex
+%   pdftocairo -svg stack_location.pdf ../../img/ebpf-dwarf/stack_location.svg
+
+\documentclass[tikz, border=0pt]{standalone}
+
+\usepackage[T1]{fontenc}
+\usepackage[sc]{mathpazo}
+\usetikzlibrary{shadows, backgrounds, arrows.meta, fit}
+
+\pgfdeclarelayer{frames}
+\pgfsetlayers{background, frames, main}
+
+\begin{document}
+\begin{tikzpicture}[
+    lookup/.style={rectangle, draw, drop shadow, fill=white, text width=5.4cm,
+                 align=center, inner sep=1.5mm, font=\small},
+    result/.style={lookup, fill=gray!35},
+    slot/.style={rectangle, draw, fill=gray!10, minimum width=4.2cm,
+                 minimum height=0.6cm, font=\small},
+    ret/.style={slot, fill=gray!35},
+    hit/.style={slot, fill=gray!35, font=\small\bfseries},
+    reg/.style={rectangle, draw, fill=white, minimum width=1.2cm,
+                minimum height=0.6cm, font=\ttfamily\small},
+    function/.style={rectangle, draw, drop shadow, fill=white, inner sep=1.5mm},
+    arrow/.style={-{Stealth[length=2.5mm]}},
+    ref/.style={-{Stealth[length=2.5mm]}, dashed},
+    note/.style={font=\footnotesize\itshape},
+    offset/.style={font=\footnotesize, anchor=west},
+    header/.style={font=\bfseries\small},
+    x=1cm, y=-1cm,
+    show background rectangle,
+    background rectangle/.style={fill=white},
+    inner frame sep=4mm
+]
+
+% ---------------------------------------------------------------------------
+% Left: the chain of lookups
+% ---------------------------------------------------------------------------
+\node[header] at (2.7, -1.3) {Lookups};
+
+\node[lookup] (s1) at (2.7, 0.0) {\texttt{DW\_AT\_location} of \texttt{lockmode}\\
+    \texttt{DW\_OP\_fbreg -316}};
+\node[lookup] (s2) at (2.7, 1.8) {\texttt{DW\_AT\_frame\_base} of \texttt{ProcSleep}\\
+    \texttt{DW\_OP\_call\_frame\_cfa}};
+\node[lookup] (s3) at (2.7, 3.6) {\texttt{.eh\_frame} at \texttt{0x55d81e}\\
+    CFA = \texttt{\%rbp + 16}};
+\node[result] (s4) at (2.7, 5.4) {\texttt{lockmode} is stored at\\
+    \texttt{\%rbp + 16 - 316 = \%rbp - 300}};
+
+\draw[arrow] (s1.south) -- node[note, right] {frame base} (s2.north);
+\draw[arrow] (s2.south) -- node[note, right] {CFA at the copy} (s3.north);
+\draw[arrow] (s3.south) -- node[note, right] {frame base $-$ 316} (s4.north);
+
+% ---------------------------------------------------------------------------
+% Right: the stack frame of ProcSleep (higher addresses at the top)
+% ---------------------------------------------------------------------------
+\node[header] at (10.0, -1.3) {Stack frame of \texttt{ProcSleep}};
+
+\node[ret]  (ra)   at (10.0, 0.0) {return address};
+\node[slot] (rbp)  at (10.0, 0.6) {saved \texttt{\%rbp}};
+\node[slot, minimum height=1.2cm] (regs) at (10.0, 1.5)
+    {saved \texttt{\%r15}, \texttt{\%r14}, \dots, \texttt{\%rbx}};
+\node[slot, minimum height=2.7cm] (locals) at (10.0, 3.45) {local variables};
+\node[hit]  (lm)   at (10.0, 5.1) {\texttt{lockmode}};
+\node[slot] (more) at (10.0, 5.7) {\dots};
+
+\begin{pgfonlayer}{frames}
+    \node[function, fit=(ra) (more)] (frame) {};
+\end{pgfonlayer}
+
+% The CFA: the stack pointer before ProcSleep was called
+\draw[thick] ([xshift=-3mm]ra.north west) -- ([xshift=3mm]ra.north east)
+    node[offset] {CFA};
+\node[note, anchor=south] at (ra.north) {stack pointer before the call};
+
+\node[offset] at ([xshift=2mm]ra.east) {CFA $-$ 8};
+\node[offset] at ([xshift=2mm]rbp.east) {CFA $-$ 16};
+\node[offset] at ([xshift=2mm]regs.east) {CFA $-$ 24 \dots{} $-$ 56};
+\node[offset, align=left] at ([xshift=2mm]lm.east) {CFA $-$ 316\\= \texttt{\%rbp} $-$ 300};
+
+% %rbp points to the saved %rbp of the caller
+\node[reg] (rbpreg) at (6.9, 0.6) {\%rbp};
+\draw[arrow] (rbpreg.east) -- (rbp.west);
+
+% %rsp points to the end of the frame and moves while the function runs,
+% while the CFA stays fixed
+\node[reg] (rspreg) at (6.9, 6.0) {\%rsp};
+\draw[arrow] (rspreg.east) -- (rspreg.east -| more.west);
+\node[note, anchor=north] at (rspreg.south) {moves while the function runs};
+
+% Where the lookups point to
+\draw[ref] (s3.east) -- (6.0, 3.6) |- ([xshift=-3mm]ra.north west);
+\draw[ref] (s4.east) -- (lm.west);
+
+\node[note] at (10.0, 6.6) {lower addresses};
+\draw[arrow] (12.0, 6.35) -- (12.0, 6.85);
+
+\end{tikzpicture}
+\end{document}

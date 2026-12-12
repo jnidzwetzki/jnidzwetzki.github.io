@@ -1,0 +1,243 @@
+% Header image for the blog post "Tracing PostgreSQL Production Builds with
+% eBPF and DWARF"
+%
+% Both images show real machine code of the postgres binary of the Debian
+% 17.12 package, as it looks in memory while pg-lock-tracer is attached.
+%
+% The amber cc: 0xcc is the x86 instruction int3. To set a uprobe, the kernel
+% replaces the first byte of the probed instruction with cc (in the memory of
+% the process, not in the file on disk). When the CPU reaches it, it switches
+% into the kernel and the eBPF program runs; afterward, the original
+% instruction is executed out of line. Each amber cc marks one place where
+% pg-lock-tracer probes a copy of GrantLock: the real first byte at the probed
+% address is replaced with cc, all other bytes are unchanged.
+%
+% Header: four columns, each a hex dump (address, 8 bytes per row) of a small
+% window of the code around one copy of GrantLock:
+%   1. 0x4dfb20  the out-of-line copy (symbol GrantLock); the replaced byte
+%                f3 is the start of endbr64
+%   2. 0x4dfff9  inlined copy in LockAcquireExtended
+%   3. 0x4e0348  second inlined copy in LockAcquireExtended
+%   4. 0x4e16b9  inlined copy in AtPrepare_Locks
+% The post title is centered on top of the header, and the theme crops the
+% image depending on the screen width, so the hex dump is only a texture.
+% The header is much taller than the visible area: the theme moves the image
+% up while scrolling (parallax), and with a two-line title a 24x6 image ran
+% out before the header left the screen. Only the top part is visible at
+% first.
+%
+% Thumbnail: the inlined copy at 0x4dfff9 in detail.
+%   - Left: its DWARF entry, as printed by llvm-dwarfdump (addresses
+%     shortened). DW_TAG_inlined_subroutine marks an inlined copy,
+%     DW_AT_abstract_origin says that it is a copy of GrantLock,
+%     DW_AT_entry_pc is its first instruction (where the probe goes), and
+%     DW_AT_ranges lists the addresses of the copy.
+%   - Right: the objdump listing (address, machine code, instruction). The
+%     faint lines at the top are the end of the code before the copy (the
+%     jne after the call of LockCheckConflicts). In the highlighted line
+%     4dfff9, the first byte 4d is replaced with cc; the instruction column
+%     still shows the original add %r10,%r8, because the kernel executes it
+%     out of line. The amber bracket marks the instructions of the inlined
+%     copy, up to the end of its range at 0x4e002b. The faint lines after it
+%     are the following code of LockAcquireExtended.
+%   - The amber line connects the address in the debug information
+%     (DW_AT_entry_pc) with the probed byte in the binary.
+% The start page shows only the top of the thumbnail (250px high), so the
+% int3 line and the DWARF entry are at the top.
+%
+% Build (header, 4:1):
+%   pdflatex header.tex
+%   pdftocairo -svg header.pdf ../../img/ebpf-dwarf/header.svg
+%
+% Build (social media thumbnail, 1200x630):
+%   pdflatex -jobname=header_thumbnail "\def\thumbnail{}\input{header.tex}"
+%   pdftocairo -png -singlefile -scale-to-x 1200 -scale-to-y 630 header_thumbnail.pdf ../../img/ebpf-dwarf/header_thumbnail
+
+\documentclass[tikz, border=0pt]{standalone}
+
+\usepackage[T1]{fontenc}
+\usepackage[varqu]{inconsolata}
+
+\definecolor{bg}{HTML}{4A2333}
+\definecolor{accent}{HTML}{F2B84B}
+\colorlet{faint}{white!17!bg}
+\colorlet{text}{white!45!bg}
+\colorlet{bright}{white!75!bg}
+
+% The int3 byte of a uprobe
+\newcommand{\cc}{\textcolor{accent}{\bfseries cc}}
+
+\ifdefined\thumbnail
+    \def\canvaswidth{19.05}
+    \def\canvasheight{10}
+\else
+    \def\canvaswidth{24}
+    \def\canvasheight{17}
+\fi
+
+\begin{document}
+\begin{tikzpicture}[
+    row/.style={anchor=base west, inner sep=0pt, font=\ttfamily\fontsize{9}{9}\selectfont},
+    lst/.style={anchor=base west, inner sep=0pt, font=\ttfamily\fontsize{7.5}{7.5}\selectfont},
+]
+
+% Background
+\fill[bg] (0, 0) rectangle (\canvaswidth, \canvasheight);
+\clip (0, 0) rectangle (\canvaswidth, \canvasheight);
+
+\ifdefined\thumbnail
+% ---------------------------------------------------------------------------
+% Thumbnail: DWARF entry and objdump listing
+% ---------------------------------------------------------------------------
+\def\lstx{8.55}
+\def\lsttop{8.85}
+\def\lstskip{0.45}
+
+% The start page shows only the top of the thumbnail, so the int3 is on the
+% third line, and the DWARF entry starts on the first line
+\foreach \addr/\bytes/\instr [count=\i] in {
+    4dffec/4c 8b 9d 58 ff ff ff/{mov    -0xa8(\%rbp),\%r11},
+    4dfff3/0f 85 98 fd ff ff/{jne    4dfd91},
+    4dfff9/\cc{} 01 d0/{add    \%r10,\%r8},
+    4dfffc/41 83 82 94 00 00 00 01/{addl   \$0x1,0x94(\%r10)},
+    4e0004/44 89 e9/{mov    \%r13d,\%ecx},
+    4e0007/41 8b 40 6c/{mov    0x6c(\%r8),\%eax},
+    4e000b/8d 50 01/{lea    0x1(\%rax),\%edx},
+    4e000e/b8 01 00 00 00/{mov    \$0x1,\%eax},
+    4e0013/41 89 50 6c/{mov    \%edx,0x6c(\%r8)},
+    4e0017/d3 e0/{shl    \%cl,\%eax},
+    4e0019/41 09 42 10/{or     \%eax,0x10(\%r10)},
+    4e001d/41 3b 50 40/{cmp    0x40(\%r8),\%edx},
+    4e0021/0f 84 49 01 00 00/{je     4e0170},
+    4e0027/41 09 41 18/{or     \%eax,0x18(\%r9)},
+    4e002b/48 8b 75 88/{mov    -0x78(\%rbp),\%rsi},
+    4e002f/48 89 df/{mov    \%rbx,\%rdi},
+    4e0032/e8 e9 ec ff ff/{call   4ded20},
+    4e0037/e9 b0 fd ff ff/{jmp    4dfdec}
+} {
+    \pgfmathsetmacro{\y}{\lsttop - (\i - 1) * \lstskip}
+    % The instructions of the inlined copy (lines 3 to 14) are brighter
+    \def\col{faint}
+    \ifnum\i>2 \ifnum\i<15 \def\col{text}\fi\fi
+    \ifnum\i=3 \def\col{bright}\fi
+    \node[lst, text=\col] at (\lstx, \y) {\addr:};
+    \node[lst, text=\col] at (\lstx + 1.15, \y) {\bytes};
+    \node[lst, text=\col] at (\lstx + 4.95, \y) {\obeyspaces\instr};
+}
+
+% The inlined copy: from the entry (line 3) to the end of its first range
+% (line 14, the range ends at 0x4e002b)
+\pgfmathsetmacro{\ccy}{\lsttop - 2 * \lstskip}
+\pgfmathsetmacro{\endy}{\lsttop - 13 * \lstskip}
+\draw[accent, line width=1.2pt]
+    (\lstx - 0.12, \ccy + 0.25) -- (\lstx - 0.25, \ccy + 0.25)
+    -- (\lstx - 0.25, \endy - 0.12) -- (\lstx - 0.12, \endy - 0.12);
+
+% DWARF entry of the inlined copy, DW_AT_entry_pc on the line of the int3
+\def\dwx{0.95}
+\node[lst, text=text] at (\dwx, \ccy + 2 * \lstskip) {0x009a6c5a: DW\_TAG\_inlined\_subroutine};
+\node[lst, text=text] at (\dwx + 0.42, \ccy + \lstskip) {DW\_AT\_abstract\_origin (0x009a586a "GrantLock")};
+\node[lst, text=text] (entry) at (\dwx + 0.42, \ccy) {DW\_AT\_entry\_pc (\textcolor{accent}{\bfseries 0x4dfff9})};
+\node[lst, text=faint] at (\dwx + 0.42, \ccy - \lstskip) {DW\_AT\_ranges ([0x4dfff9, 0x4e002b) ...)};
+
+% DW_AT_entry_pc points to the probed instruction
+\draw[accent, line width=1.2pt] ([xshift=1.5mm, yshift=0.8mm]entry.base east) -- (\lstx - 0.25, \ccy + 0.08);
+
+\else
+% ---------------------------------------------------------------------------
+% Header: hex dump around four copies of GrantLock
+% ---------------------------------------------------------------------------
+\def\rowtop{16.73}
+\def\rowskip{0.42}
+\newcommand{\hexcolumn}[2]{%
+    \foreach \addr/\bytes [count=\i] in {#2} {
+        \pgfmathsetmacro{\y}{\rowtop - (\i - 1) * \rowskip}
+        \node[row, text=faint] at (#1, \y) {\addr: \bytes};
+    }%
+}
+
+% One column per copy: \hexcolumn{x}{address/bytes, ...}
+\hexcolumn{0.5}{4dfaf0/26 48 83 c4 30 5b 41 5c, 4dfaf8/5d c3 66 0f 1f 44 00 00,
+         4dfb00/49 83 bc 24 50 03 00 00, 4dfb08/00 0f 85 46 ff ff ff 90,
+         4dfb10/b8 01 00 00 00 eb cb e8, 4dfb18/34 ec bf ff 0f 1f 40 00,
+         4dfb20/\cc{} 0f 1e fa 48 63 c2 83, 4dfb28/87 94 00 00 00 01 48 8d,
+         4dfb30/14 87 48 89 c1 8b 42 6c, 4dfb38/44 8d 40 01 b8 01 00 00,
+         4dfb40/00 44 89 42 6c d3 e0 09, 4dfb48/47 10 44 3b 42 40 75 07,
+         4dfb50/89 c2 f7 d2 21 57 14 09, 4dfb58/46 18 c3 0f 1f 44 00 00,
+         4dfb60/f3 0f 1e fa 55 48 89 e5, 4dfb68/41 54 4c 8b 25 87 82 4e,
+         4dfb70/00 53 4d 85 e4 74 4d 41, 4dfb78/8b 5c 24 14 48 8b 15 95,
+         4dfb80/82 4e 00 b8 01 00 00 00, 4dfb88/81 e3 ff 03 00 00 f0 86,
+         4dfb90/02 84 c0 75 3b 48 8b 0d, 4dfb98/7c 82 4e 00 89 d8 48 c7,
+         4dfba0/05 4f 82 4e 00 00 00 00, 4dfba8/00 8b 54 81 04 83 ea 01,
+         4dfbb0/89 54 81 04 41 c6 44 24, 4dfbb8/40 00 48 8b 05 57 82 4e,
+         4dfbc0/00 c6 00 00 5b 41 5c 5d, 4dfbc8/c3 0f 1f 80 00 00 00 00,
+         4dfbd0/48 8b 3d 41 82 4e 00 48, 4dfbd8/8d 0d 62 b0 35 00 ba ea,
+         4dfbe0/06 00 00 48 8d 35 46 e0, 4dfbe8/23 00 e8 d1 c8 00 00 eb,
+         4dfbf0/a4 66 66 2e 0f 1f 84 00, 4dfbf8/00 00 00 00 0f 1f 40 00,
+         4dfc00/f3 0f 1e fa 55 48 89 e5, 4dfc08/41 57 41 56 41 55 41 54,
+         4dfc10/53 48 81 ec a8 00 00 00, 4dfc18/89 4d 80 44 0f b6 7f 0f,
+         4dfc20/44 89 85 78 ff ff ff 64, 4dfc28/48 8b 04 25 28 00 00 00}
+\hexcolumn{6.4}{4dfff0/ff ff ff 0f 85 98 fd ff, 4dfff8/ff \cc{} 01 d0 41 83 82 94,
+         4e0000/00 00 00 01 44 89 e9 41, 4e0008/8b 40 6c 8d 50 01 b8 01,
+         4e0010/00 00 00 41 89 50 6c d3, 4e0018/e0 41 09 42 10 41 3b 50,
+         4e0020/40 0f 84 49 01 00 00 41, 4e0028/09 41 18 48 8b 75 88 48,
+         4e0030/89 df e8 e9 ec ff ff e9, 4e0038/b0 fd ff ff 0f 1f 40 00,
+         4e0040/4c 89 9d 70 ff ff ff 4c, 4e0048/89 95 78 ff ff ff 4c 89,
+         4e0050/4d 88 e8 09 fb ff ff 80, 4e0058/7d 80 00 0f 84 3c 21 c6,
+         4e0060/ff 4c 8b 4d 88 4c 8b 95, 4e0068/78 ff ff ff 4c 8b 9d 70,
+         4e0070/ff ff ff 41 8b 41 18 85, 4e0078/c0 75 62 41 8b 51 08 8b,
+         4e0080/45 98 45 31 c0 4c 89 ce, 4e0088/49 8b 49 20 48 8b 3d 75,
+         4e0090/7d 4e 00 4c 89 5d 80 c1, 4e0098/e2 04 4c 89 55 88 31 c2,
+         4e00a0/49 8b 41 28 48 89 41 08, 4e00a8/49 8b 49 20 48 89 08 49,
+         4e00b0/8b 49 30 49 8b 41 38 48, 4e00b8/89 41 08 49 8b 49 30 48,
+         4e00c0/89 08 b9 02 00 00 00 e8, 4e00c8/b4 61 17 00 48 85 c0 0f,
+         4e00d0/84 a6 21 c6 ff 4c 8b 55, 4e00d8/88 4c 8b 5d 80 41 83 6a,
+         4e00e0/68 01 48 8b 7d 90 43 83, 4e00e8/6c 9a 40 01 e8 4f 42 00,
+         4e00f0/00 48 83 7b 28 00 74 68, 4e00f8/4d 85 f6 74 07 49 c7 06,
+         4e0100/00 00 00 00 31 c0 e9 15, 4e0108/fd ff ff 0f 1f 44 00 00,
+         4e0110/41 8b 74 24 04 41 8b 3c, 4e0118/24 e8 b2 9d ff ff e9 ea,
+         4e0120/fc ff ff 0f 1f 44 00 00, 4e0128/e8 33 fa ff ff 48 8b 7d}
+\hexcolumn{12.3}{4e02e8/89 bd 54 ff ff ff 41 b8, 4e02f0/01 00 00 00 44 89 b5 60,
+         4e02f8/ff ff ff 44 8d 51 ff 4c, 4e0300/89 ad 58 ff ff ff 4d 89,
+         4e0308/e5 45 89 c4 45 89 d6 49, 4e0310/8b 85 00 03 00 00 47 8d,
+         4e0318/3c 34 4c 0f a3 f8 73 74, 4e0320/8b 4d 98 48 8b 95 68 ff,
+         4e0328/ff ff 45 89 e0 4c 89 ee, 4e0330/48 8b bd 48 ff ff ff e8,
+         4e0338/74 e7 ff ff 48 85 c0 0f, 4e0340/84 35 01 00 00 4c 8b 00,
+         4e0348/\cc{} 89 e2 be 01 00 00 00, 4e0350/49 8d 3c 90 41 83 80 94,
+         4e0358/00 00 00 01 8b 4f 6c 8d, 4e0360/51 01 44 89 e1 d3 e6 89,
+         4e0368/57 6c 89 f1 41 09 70 10, 4e0370/3b 57 40 75 08 89 f2 f7,
+         4e0378/d2 41 21 50 14 09 48 18, 4e0380/48 c7 c0 fe ff ff ff 44,
+         4e0388/89 f9 48 d3 c0 49 21 85, 4e0390/00 03 00 00 41 83 c4 01,
+         4e0398/41 83 fc 04 0f 85 6d ff, 4e03a0/ff ff 48 8b 7d 90 44 8b,
+         4e03a8/b5 60 ff ff ff 4c 8b ad, 4e03b0/58 ff ff ff 44 8b bd 54,
+         4e03b8/ff ff ff e8 80 3f 00 00, 4e03c0/e9 93 fe ff ff 0f 1f 00,
+         4e03c8/4c 8b 8d 30 ff ff ff 4c, 4e03d0/03 0d 7a 7a 4e 00 4c 89,
+         4e03d8/4d 90 4c 8b bd 48 ff ff, 4e03e0/ff 48 8b 9d 40 ff ff ff,
+         4e03e8/4c 8b a5 68 ff ff ff 44, 4e03f0/8b ad 50 ff ff ff 4c 8b,
+         4e03f8/b5 38 ff ff ff e9 38 f9, 4e0400/ff ff 66 0f 1f 44 00 00,
+         4e0408/83 3d 11 7a 4e 00 0f 8b, 4e0410/45 98 0f 8e c8 00 00 00,
+         4e0418/83 e0 0f 48 05 b5 00 00, 4e0420/00 c6 85 70 ff ff ff 00}
+\hexcolumn{18.2}{4e1698/14 d4 ff ff 49 89 c7 48, 4e16a0/85 c0 0f 84 2c 0e c6 ff,
+         4e16a8/48 8b 00 48 63 95 28 ff, 4e16b0/ff ff 44 8b 8d 24 ff ff,
+         4e16b8/ff \cc{} 8d 3c 90 83 80 94, 4e16c0/00 00 00 01 49 89 d0 ba,
+         4e16c8/01 00 00 00 8b 77 6c 44, 4e16d0/89 c1 d3 e2 83 c6 01 89,
+         4e16d8/77 6c 09 50 10 3b 77 40, 4e16e0/75 07 89 d1 f7 d1 21 48,
+         4e16e8/14 41 09 57 18 48 8b 15, 4e16f0/14 75 4e 00 44 89 c9 4c,
+         4e16f8/89 f7 48 c7 c0 fe ff ff, 4e1700/ff 48 d3 c0 48 21 82 00,
+         4e1708/03 00 00 e8 30 2c 00 00, 4e1710/48 8b 05 f1 74 4e 00 48,
+         4e1718/8d b8 f0 02 00 00 e8 1d, 4e1720/2c 00 00 e9 0f ff ff ff,
+         4e1728/e8 23 d0 bf ff 0f 1f 00, 4e1730/f3 0f 1e fa 55 48 89 e5,
+         4e1738/41 57 41 56 41 55 41 54, 4e1740/53 48 8d 5d b0 48 83 ec,
+         4e1748/68 64 48 8b 34 25 28 00, 4e1750/00 00 48 89 75 c8 31 f6,
+         4e1758/e8 f3 1e d2 ff 48 8b 35, 4e1760/9c 66 4e 00 48 89 df 48,
+         4e1768/89 45 98 8b 05 ab 0e 4f, 4e1770/00 83 c0 01 89 05 a2 0e,
+         4e1778/4f 00 e8 e1 55 17 00 48, 4e1780/89 df e8 d9 56 17 00 48,
+         4e1788/89 c7 48 85 c0 0f 84 ae, 4e1790/00 00 00 48 8b 77 20 48,
+         4e1798/85 f6 0f 84 88 00 00 00, 4e17a0/48 83 7f 18 00 0f 84 7d,
+         4e17a8/00 00 00 80 7f 0e 06 74, 4e17b0/ce 8b 4f 30 83 e9 01 78,
+         4e17b8/c6 4c 8b 47 38 48 63 d1, 4e17c0/89 c9 48 c1 e2 04 48 c1,
+         4e17c8/e1 04 49 8d 04 10 49 8d, 4e17d0/54 10 f0 45 31 c0 48 29}
+\fi
+
+\end{tikzpicture}
+\end{document}

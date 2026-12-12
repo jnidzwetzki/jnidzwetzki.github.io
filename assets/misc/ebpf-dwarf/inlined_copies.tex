@@ -1,0 +1,91 @@
+% Probing the out-of-line and the inlined copies of a function
+%
+% Example for the blog post "Tracing PostgreSQL Production Builds with eBPF
+% and DWARF"
+%
+% Build:
+%   pdflatex inlined_copies.tex
+%   pdftocairo -svg inlined_copies.pdf ../../img/ebpf-dwarf/inlined_copies.svg
+
+\documentclass[tikz, border=0pt]{standalone}
+
+\usepackage[T1]{fontenc}
+\usepackage[sc]{mathpazo}
+\usetikzlibrary{shadows, backgrounds, arrows.meta, fit}
+
+\pgfdeclarelayer{frames}
+\pgfsetlayers{background, frames, main}
+
+\begin{document}
+\begin{tikzpicture}[
+    unit/.style={rectangle, draw, drop shadow, fill=gray!10, text width=3.9cm,
+                 minimum height=1.0cm, align=center, font=\small},
+    instr/.style={rectangle, draw, fill=gray!10, minimum width=3.2cm,
+                  minimum height=0.6cm, font=\ttfamily\small},
+    patched/.style={instr, fill=gray!35},
+    function/.style={rectangle, draw, drop shadow, fill=white, inner sep=2.5mm},
+    copy/.style={rectangle, draw, dashed, inner sep=1.5mm},
+    arrow/.style={-{Stealth[length=2.5mm]}},
+    note/.style={font=\footnotesize\itshape},
+    fname/.style={font=\ttfamily\small},
+    lane/.style={font=\bfseries\small, rotate=90, anchor=south},
+    x=1cm, y=-1cm,
+    show background rectangle,
+    background rectangle/.style={fill=white},
+    inner frame sep=4mm
+]
+
+% Lanes
+\node[lane] at (-4.0, 2.5) {User space};
+\node[lane] at (-4.0, 7.3) {Kernel space};
+\draw[dashed, gray] (-4.2, 5.55) -- (12.6, 5.55);
+
+% Code of the PostgreSQL binary (drawn first, the frames are fitted around it)
+% The out-of-line copy of GrantLock (has a symbol)
+\node[patched] (a1) at (0, 2.2) {int3};
+\node[instr] (a2) at (0, 2.8) {\dots};
+
+% LockAcquireExtended with an inlined copy of GrantLock
+\node[instr] (b0) at (5.3, 0.9) {\dots};
+\node[patched] (b1) at (5.3, 2.2) {int3};
+\node[instr] (b2) at (5.3, 2.8) {\dots};
+\node[instr] (b3) at (5.3, 3.8) {\dots};
+\node[copy, fit=(b1) (b2), label={[note]above:inlined \textup{\texttt{GrantLock}}}] {};
+
+% Further callers with inlined copies of GrantLock
+\node[instr] (c0) at (10.6, 0.9) {\dots};
+\node[patched] (c1) at (10.6, 2.2) {int3};
+\node[instr] (c2) at (10.6, 2.8) {\dots};
+\node[instr] (c3) at (10.6, 3.8) {\dots};
+\node[copy, fit=(c1) (c2), label={[note]above:inlined \textup{\texttt{GrantLock}}}] {};
+
+% Function frames
+\begin{pgfonlayer}{frames}
+    \node[function, fit=(a1) (a2), label={[fname]above:GrantLock}] {};
+    \node[function, fit=(b0) (b3), label={[fname]above:LockAcquireExtended}] (fb) {};
+    \node[function, fit=(c0) (c3), label={[fname, font=\small\itshape]above:Further callers}] {};
+\end{pgfonlayer}
+
+% One probe per copy, each reads the parameters from its own locations
+\node[unit] (pa) at (0, 6.6) {\texttt{bpf\_lock\_grant}\\\textit{parameters from the}\\\textit{calling convention}};
+\node[unit] (pb) at (5.3, 6.6) {\texttt{site\_GrantLock\_\textit{addr}}\\\textit{parameters from the}\\\textit{DWARF locations}};
+\node[unit] (pc) at (10.6, 6.6) {\texttt{site\_GrantLock\_\textit{addr}}\\\textit{parameters from the}\\\textit{DWARF locations}};
+
+% Shared handler
+\node[unit, text width=7.6cm] (handler) at (5.3, 8.8) {\texttt{handle\_lock\_grant(ctx, lock, lockmode)}};
+
+% Software interrupts at the first instruction of each copy
+\draw[arrow] (a1.west) -- ++(-0.9, 0) |- (pa.west)
+    node[note, align=right, anchor=east] at ([xshift=-1mm]-2.5, 4.95) {uprobe on\\the symbol};
+\draw[arrow] (b1.west) -- ++(-0.9, 0) |- (pb.west)
+    node[note, align=right, anchor=east] at ([xshift=-1mm]2.8, 4.95) {uprobe on the\\DWARF address};
+\draw[arrow] (c1.west) -- ++(-0.9, 0) |- (pc.west)
+    node[note, align=right, anchor=east] at ([xshift=-1mm]8.1, 4.95) {uprobe on the\\DWARF address};
+
+% All probes call the same handler
+\draw[arrow] (pa.south) |- (handler.west);
+\draw[arrow] (pb.south) -- (handler.north);
+\draw[arrow] (pc.south) |- (handler.east);
+
+\end{tikzpicture}
+\end{document}

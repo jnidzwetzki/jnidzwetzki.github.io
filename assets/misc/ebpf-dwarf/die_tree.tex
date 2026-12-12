@@ -1,0 +1,96 @@
+% The DIEs of GrantLock in the compile unit of lock.c (Debian package of
+% PostgreSQL 17.12): the abstract instance, the out-of-line copy, and the
+% inlined copy in lock_twophase_recover
+%
+% Example for the blog post "Tracing PostgreSQL Production Builds with eBPF
+% and DWARF"
+%
+% Build:
+%   pdflatex die_tree.tex
+%   pdftocairo -svg die_tree.pdf ../../img/ebpf-dwarf/die_tree.svg
+
+\documentclass[tikz, border=0pt]{standalone}
+
+\usepackage[T1]{fontenc}
+\usepackage[sc]{mathpazo}
+\usetikzlibrary{shadows, backgrounds, arrows.meta}
+
+\pgfdeclarelayer{lines}
+\pgfsetlayers{background, lines, main}
+
+\begin{document}
+\begin{tikzpicture}[
+    die/.style={rectangle, draw, drop shadow, fill=gray!10, text width=4.8cm,
+                align=left, anchor=north west, inner sep=1.5mm, font=\small},
+    abstract/.style={die, fill=gray!35},
+    unit/.style={die, fill=white},
+    param/.style={rectangle, draw, fill=white, text width=4.0cm, align=left,
+                  anchor=north west, inner sep=1.2mm, font=\small},
+    tree/.style={draw, gray!70!black},
+    ref/.style={-{Stealth[length=2.5mm]}, dashed, thick},
+    note/.style={font=\footnotesize\itshape},
+    x=1cm, y=-1cm,
+    show background rectangle,
+    background rectangle/.style={fill=white},
+    inner frame sep=4mm
+]
+
+% Compile unit
+\node[unit] (cu) at (0, 0) {\texttt{DW\_TAG\_compile\_unit}\\\texttt{lock.c}};
+
+% Abstract instance
+\node[abstract] (abs) at (1, 1.6) {\texttt{DW\_TAG\_subprogram}\\
+    \texttt{GrantLock}, \texttt{DW\_INL\_inlined}\\
+    \textit{abstract instance (no address)}};
+\node[param] (abs1) at (2, 3.3) {\texttt{lock}\hfill\texttt{LOCK *}};
+\node[param] (abs2) at (2, 4.0) {\texttt{lockmode}\hfill\texttt{LOCKMODE}};
+
+% Out-of-line copy
+\node[die] (ool) at (8.8, 1.6) {\texttt{DW\_TAG\_subprogram}\\
+    \texttt{low\_pc} \texttt{0x4dfb20}\\
+    \textit{out-of-line copy}};
+\node[param] (ool1) at (9.8, 3.3) {\texttt{lock}\hfill\texttt{\%rdi}};
+\node[param] (ool2) at (9.8, 4.0) {\texttt{lockmode}\hfill\texttt{\%rdx}, \texttt{\%rax}, \texttt{\%rcx}};
+
+% Function that contains the inlined copy
+\node[unit] (ltr) at (15.6, 1.6) {\texttt{DW\_TAG\_subprogram}\\
+    \texttt{lock\_twophase\_recover}};
+
+% Inlined copy
+\node[die] (inl) at (16.6, 3.0) {\texttt{DW\_TAG\_inlined\_subroutine}\\
+    \texttt{entry\_pc} \texttt{0x4e2311}\\
+    \texttt{call\_line} \texttt{4333}\\
+    \textit{inlined copy}};
+\node[param] (inl1) at (17.6, 5.1) {\texttt{lock}\hfill\texttt{\%r9}};
+\node[param] (inl2) at (17.6, 5.8) {\texttt{lockmode}\hfill\texttt{\%r14}};
+
+% Tree (parent and children)
+\begin{pgfonlayer}{lines}
+    \path[tree] (0.5, 0) -- (0.5, 1.3) -- (16.1, 1.3);
+    \path[tree] (1.5, 1.3) -- (1.5, 1.6);
+    \path[tree] (9.3, 1.3) -- (9.3, 1.6);
+    \path[tree] (16.1, 1.3) -- (16.1, 1.6);
+    \path[tree] (1.5, 1.6) |- (abs1.west);
+    \path[tree] (1.5, 1.6) |- (abs2.west);
+    \path[tree] (9.3, 1.6) |- (ool1.west);
+    \path[tree] (9.3, 1.6) |- (ool2.west);
+    \path[tree] (16.1, 1.6) |- (inl.west);
+    \path[tree] (17.1, 3.0) |- (inl1.west);
+    \path[tree] (17.1, 3.0) |- (inl2.west);
+\end{pgfonlayer}
+
+% DW_AT_abstract_origin references
+\coordinate (bottom) at (0, 6.9);
+\coordinate (right) at (22.5, 0);
+\coordinate (up) at (7.0, 0);
+\draw[ref] (ool.west) -- (abs.east);
+\draw[ref] (inl.east) -- (inl.east -| right) -- (bottom -| right) -- (bottom -| up)
+    node[note, pos=0.4, above] {\texttt{DW\_AT\_abstract\_origin}}
+    -- (abs.east -| up) -- (abs.east);
+
+\node[note, align=left, anchor=north west] at (0, 7.2)
+    {The parameters of both copies also refer to the parameters of the abstract
+    instance, but each copy has its own locations.};
+
+\end{tikzpicture}
+\end{document}
